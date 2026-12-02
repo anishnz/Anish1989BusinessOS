@@ -111,6 +111,8 @@ export default function StudentHome() {
         <p style={{ margin: 0 }} className="row">
           <Link to="/student/availability" className="button">My availability</Link>
           <Link to="/student/hours" className="button">My hours</Link>
+          <Link to="/jobs" className="button">Farm jobs</Link>
+          <Link to="/student/applications" className="button">My applications</Link>
         </p>
         {data.status !== "approved" && <p className="muted small">You can set your availability after your account is verified.</p>}
       </div>

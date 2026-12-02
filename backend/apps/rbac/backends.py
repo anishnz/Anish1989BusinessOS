@@ -35,6 +35,9 @@ MODEL_MODULES = {
     "farmconnect.college": "farmconnect",  # task F.1: colleges and settings, change with FarmConnect – Edit
     "farmconnect.farmconnectsettings": "farmconnect",
     "farmconnect.region": "farmconnect",  # task F.2
+    "farmconnect.route": "farmconnect",  # task F.3 (farms and jobs are read-only in the admin; kept in the staff app)
+    "farmconnect.farm": "farmconnect",
+    "farmconnect.job": "farmconnect",
 }
 
 DJANGO_ACTIONS = {"view": "view", "add": "create", "change": "edit", "delete": "delete"}

@@ -70,7 +70,7 @@ export default function StudentHours() {
                   <td>{r.date}</td>
                   <td className="num">{hoursText(r.scheduled_hours)}</td>
                   <td className="num">{hoursText(r.actual_hours)}</td>
-                  <td>{r.note}{r.flagged && <div className="small"><strong>You said:</strong> {r.flag_note} <span className="muted">({when(r.flagged_at)})</span></div>}</td>
+                  <td>{r.job_title && <div className="small">{r.job_title}</div>}{r.note}{r.flagged && <div className="small"><strong>You said:</strong> {r.flag_note} <span className="muted">({when(r.flagged_at)})</span></div>}</td>
                   <td>
                     {flagging === r.id ? (
                       <div className="grid" style={{ gap: 6, minWidth: 200 }}>

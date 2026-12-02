@@ -38,8 +38,14 @@ D = Decimal
 
 
 def noon_today():
-    """12:00 today, local time: inside today's summary whatever time of day the tests run (CI runs at any hour)."""
-    return timezone.make_aware(datetime.combine(timezone.localdate(), time(12, 0)))
+    """
+    A time earlier today (local time), before the 8 pm summary: noon, or just after midnight when the tests run
+    before noon (an order cannot be completed in the future). CI runs at any hour.
+    """
+    today = timezone.localdate()
+    noon = timezone.make_aware(datetime.combine(today, time(12, 0)))
+    midnight = timezone.make_aware(datetime.combine(today, time(0, 0)))
+    return min(noon, max(midnight, timezone.now() - timedelta(seconds=1)))
 
 
 def completed(goods, hours_ago=2, customer="default", total_samosas=2, at=None):  # noqa: F811
@@ -50,7 +56,8 @@ def completed(goods, hours_ago=2, customer="default", total_samosas=2, at=None):
         for status in (S.CONFIRMED, S.PREPARING, S.READY, S.COMPLETED):
             order = services.change_status(order, status)
         when = at or timezone.now() - timedelta(hours=hours_ago)
-        Order.objects.filter(pk=order.pk).update(completed_at=when, confirmed_at=when - timedelta(hours=1))
+        confirmed = when if at else when - timedelta(hours=1)  # with `at`: confirmed then too, so it stays on the same day
+        Order.objects.filter(pk=order.pk).update(completed_at=when, confirmed_at=confirmed)
         order.refresh_from_db()
         return order
 

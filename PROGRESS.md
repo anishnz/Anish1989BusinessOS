@@ -12,7 +12,7 @@ Open a new chat in the ERP CRM project and type:
 
 ## Current stage
 
-**Step 1 (shared core) is complete** (tasks 1.1 to 1.17, 22 October 2026). Still open for the Step 1 "done" check: a real WhatsApp test message through Meta (guide 7.8). Now: **Step 2, ordering flow**. Tasks 2.1 (pickup and delivery), 2.2 (stock), 2.3 (WhatsApp messages about orders) 2.4 (AI order taking on WhatsApp), 2.5 (quick reorder and hand-over), 2.6 (live order board), 2.7 (daily owner summary and star feedback), 2.8 (own domains with DNS check and HTTPS) and 2.9 (website and editor), and the extra task 1.18 (test data, Log in as, safer deleting) are done. Still open for the Step 2 "done" check: real pilot orders through WhatsApp for one week. Now: **Step 3, enquiry, quote and booking flow** (tasks 3.1 to 3.6 agreed 23 October 2026). Tasks 3.1 and 3.2 are done. FarmConnect F.1 and F.2 are done. Next: F.3 (farms, job listings and applications); Step 3 tasks 3.3 to 3.6 wait (D-182). See [docs/10-delivery-plan.md](docs/10-delivery-plan.md) and [docs/13-developer-setup.md](docs/13-developer-setup.md).
+**Step 1 (shared core) is complete** (tasks 1.1 to 1.17, 22 October 2026). Still open for the Step 1 "done" check: a real WhatsApp test message through Meta (guide 7.8). Now: **Step 2, ordering flow**. Tasks 2.1 (pickup and delivery), 2.2 (stock), 2.3 (WhatsApp messages about orders) 2.4 (AI order taking on WhatsApp), 2.5 (quick reorder and hand-over), 2.6 (live order board), 2.7 (daily owner summary and star feedback), 2.8 (own domains with DNS check and HTTPS) and 2.9 (website and editor), and the extra task 1.18 (test data, Log in as, safer deleting) are done. Still open for the Step 2 "done" check: real pilot orders through WhatsApp for one week. Now: **Step 3, enquiry, quote and booking flow** (tasks 3.1 to 3.6 agreed 23 October 2026). Tasks 3.1 and 3.2 are done. FarmConnect F.1 to F.3 are done. Next: F.4 (driver role and vehicles); Step 3 tasks 3.3 to 3.6 wait (D-182). See [docs/10-delivery-plan.md](docs/10-delivery-plan.md) and [docs/13-developer-setup.md](docs/13-developer-setup.md).
 
 ## Documentation
 
@@ -324,7 +324,14 @@ Requirements: [FarmConnect handover](docs/reference/08-farmconnect-handover.md).
   - Test data: 4 regions; the 2 verified test students have weekly times, an exam date change and three weeks of hours, one entry flagged each
   - User guide: new chapter 26 (3 pictures); chapter 16 updated
   - 1331 tests pass in the full suite, with 87 new availability and hours tests; 39 staff app tests (12 new); 37 of 38 deliberate breaks caught on the server (the survivor was a check that could never run, now removed) and 12 of 12 in the staff app; a 28-step browser test of the test business passed (student, unverified student, owner, Verification Officer, another business)
-- [ ] F.3 Regions and routes, farms, job listings, job search and applications
+- [x] F.3 Regions and routes, farms, job listings, job search and applications (done 3 Dec 2026)
+  - Decisions D-194 to D-198: students with a checked email may apply, but each job has "Verified students only" (ticked by default); jobs only for logged-in students; pay as the farm told us, never a promise; accepting does not add hours; farms and jobs are staff records
+  - Students: **Farm jobs** (search by text, region, type of work and dates), job page with apply, **My applications** with withdraw
+  - Staff: **Farms** and **Farm jobs** (add, publish, close, versions), application steps with reasons and history, warning when more students are accepted than needed; hours can be linked to a job; regions can be "not a work region"; routes kept for F.5
+  - Test data: Auckland region and 2 routes, 4 made-up farms (no phone numbers), 6 jobs, 4 applications in different steps
+  - User guide: new chapter 27 (4 pictures); chapters 16 and 26 updated
+  - 91 new server tests and 8 new staff app tests (47 in all); 42 of 44 deliberate breaks caught on the server (the two survivors were a duplicate check, now removed) and 14 of 14 in the staff app; a 39-step browser test passed
+  - Also fixed: tests that failed only at some hours of the day (daily summary after 9 pm and after midnight, backup clean-up just after midnight) and the website sitemap date, which used the UTC date instead of the New Zealand date
 - [ ] F.4 Driver role, licence and vehicle details, driver verification
 - [ ] F.5 Trips, seat bookings (no overbooking), cancellations and payment records (records only, no money handled)
 - [ ] F.6 Ratings, reports and moderation

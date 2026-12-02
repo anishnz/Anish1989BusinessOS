@@ -407,6 +407,10 @@ def close_account(profile: StudentProfile, *, actor=None) -> StudentProfile:
     profile.availability.all().delete()
     profile.exceptions.all().delete()
     profile.preferred_region, profile.desired_weekly_hours, profile.available_from = None, None, None
+    # Task F.3: open applications are withdrawn (the farms are not waiting for someone who left)
+    from .jobs import withdraw_all_for
+
+    withdraw_all_for(profile)
     profile.status, profile.closed_at = S.CLOSED, now
     profile.save()
     user = profile.user

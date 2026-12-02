@@ -2,17 +2,18 @@ import { useState, type FormEvent } from "react";
 
 import { api, ApiError, when } from "../api";
 import { useAuth } from "../auth";
-import { byWeekday, fieldErrors, flaggedCount, hhmm, hoursProblem, hoursText } from "../farmconnect";
-import type { HoursList, HoursRecord, StaffAvailability } from "../types";
+import { byWeekday, fieldErrors, flaggedCount, hhmm, hoursProblem, hoursText, listOf } from "../farmconnect";
+import type { HoursList, HoursRecord, StaffAvailability, StaffJob } from "../types";
 import { useData } from "./useData";
 
-const EMPTY = { date: "", scheduled_hours: "", actual_hours: "", note: "" };
+const EMPTY = { date: "", scheduled_hours: "", actual_hours: "", note: "", job: "" };
 
 /** Staff view of one student's availability (read only) and work hours (add, change, delete) — task F.2. */
 export default function StudentWorkCards({ studentId }: { studentId: string }) {
   const { can } = useAuth();
   const avail = useData<StaffAvailability>(`/api/farmconnect/students/${studentId}/availability/`);
   const hours = useData<HoursList>(`/api/farmconnect/students/${studentId}/hours/`);
+  const jobs = useData<StaffJob[] | { results: StaffJob[] }>(can("farmconnect.edit") ? "/api/farmconnect/staff/jobs/" : null);
   const [form, setForm] = useState(EMPTY);
   const [editing, setEditing] = useState<string | null>(null);
   const [problem, setProblem] = useState("");
@@ -41,7 +42,7 @@ export default function StudentWorkCards({ studentId }: { studentId: string }) {
     e.preventDefault();
     const issue = hoursProblem(form);
     if (issue) return setProblem(issue);
-    const body = { date: form.date, scheduled_hours: form.scheduled_hours || null, actual_hours: form.actual_hours || null, note: form.note };
+    const body = { date: form.date, scheduled_hours: form.scheduled_hours || null, actual_hours: form.actual_hours || null, note: form.note, job: form.job || null };
     const path = editing ? `/api/farmconnect/hours/${editing}/` : `/api/farmconnect/students/${studentId}/hours/`;
     if (await run(() => api(path, { method: editing ? "PATCH" : "POST", body }))) {
       setForm(EMPTY);
@@ -51,7 +52,7 @@ export default function StudentWorkCards({ studentId }: { studentId: string }) {
 
   function edit(r: HoursRecord) {
     setEditing(r.id);
-    setForm({ date: r.date, scheduled_hours: r.scheduled_hours ?? "", actual_hours: r.actual_hours ?? "", note: r.note });
+    setForm({ date: r.date, scheduled_hours: r.scheduled_hours ?? "", actual_hours: r.actual_hours ?? "", note: r.note, job: r.job ?? "" });
   }
 
   const err = (key: string) => errors[key] && <p className="error small" style={{ margin: "4px 0 0" }}>{errors[key]}</p>;
@@ -109,6 +110,7 @@ export default function StudentWorkCards({ studentId }: { studentId: string }) {
               {h.records.map((r) => (
                 <tr key={r.id} className={r.flagged ? "flagged" : ""}>
                   <td>{r.date}
+                    {r.job_title && <div className="small">{r.job_title}</div>}
                     {r.note && <div className="muted small">{r.note}</div>}
                     {r.flagged && <div className="small"><strong>Student says:</strong> {r.flag_note}</div>}
                     <div className="muted small">{r.created_by_name} · {when(r.updated_at)}</div>
@@ -146,6 +148,12 @@ export default function StudentWorkCards({ studentId }: { studentId: string }) {
                 {err("actual_hours")}
               </div>
             </div>
+            <label htmlFor="h-job">Farm job (optional)</label>
+            <select id="h-job" value={form.job} onChange={(e) => setForm({ ...form, job: e.target.value })} style={{ width: "100%" }}>
+              <option value="">No job</option>
+              {listOf(jobs.data).filter((j) => j.status !== "draft" || j.id === form.job).map((j) => <option key={j.id} value={j.id}>{j.title} · {j.farm_name}</option>)}
+            </select>
+            {err("job")}
             <label htmlFor="h-note">Note (optional)</label>
             <input id="h-note" maxLength={300} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} style={{ width: "100%" }} />
             {err("note")}

@@ -12,7 +12,8 @@ import os
 import subprocess
 import sys
 import tarfile
-from datetime import timedelta
+from datetime import datetime, time, timedelta
+from datetime import timezone as dt_timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -33,6 +34,17 @@ from tests.test_rbac import give_role, verified_staff_client
 
 KIND, SCHED, BUTTON = BackupRun.Kind, BackupRun.Trigger.SCHEDULE, BackupRun.Trigger.BUTTON
 GOOD_PASSPHRASE = "orchid-tango-velvet-harbor-7781"
+
+def days_ago(days: float):
+    """
+    A time `days` days back, pinned to the local calendar so pairs such as 10 and 10.1 days fall on the same day
+    (and 45 and 46 days in the same month) whatever hour the tests run: whole days give noon of that day, and a
+    fraction moves earlier on the same day. The keep rules count days and months in local time.
+    """
+    whole = int(days)
+    noon = timezone.make_aware(datetime.combine(timezone.localdate() - timedelta(days=whole), time(12, 0)))
+    return noon - timedelta(days=days - whole)
+
 
 
 def new_key() -> bytes:
@@ -493,13 +505,13 @@ class TestPlatformBackup:
     def test_old_server_copies_are_removed(self, public_tenant, settings):
         folder = Path(settings.BACKUP_DIR) / "platform"
         folder.mkdir(parents=True)
-        now = timezone.now()
         old = []
         with schema_context("public"):
-            for days in (1, 2, 10, 10.1, 45, 46, 800):
+            # 46 is stored as 45.5 days (same day and month as 45): the newest of that month is the one kept
+            for days, when in ((1, 1), (2, 2), (10, 10), (10.1, 10.1), (45, 45), (46, 45.5), (800, 800)):
                 name = f"platform-old-{days}.a1989backup"
                 (folder / name).write_bytes(b"x")
-                old.append(BackupRun.objects.create(kind=KIND.BACKUP, trigger=SCHED, status="ok", queued_at=now - timedelta(days=days),
+                old.append(BackupRun.objects.create(kind=KIND.BACKUP, trigger=SCHED, status="ok", queued_at=days_ago(when),
                                                     file_name=name, kept_locally=True, size_bytes=1))
         run = backup()
         names = {p.name for p in folder.glob("*.a1989backup")}
@@ -618,7 +630,7 @@ class TestBusinessBackup:
         for days in (3, 20, 20.2, 400):
             google.files[f"oldfile{int(days * 10):06d}"] = {
                 "name": f"old-{days}.a1989backup", "parents": [folder_id], "data": b"x", "trashed": False,
-                "createdTime": (timezone.now() - timedelta(days=days)).isoformat().replace("+00:00", "Z")}
+                "createdTime": days_ago(days).astimezone(dt_timezone.utc).isoformat().replace("+00:00", "Z")}
         google.files["notours000001"] = {"name": "holiday.jpg", "parents": [folder_id], "data": b"x", "trashed": False,
                                          "createdTime": (timezone.now() - timedelta(days=900)).isoformat()}
         run = backup("tenant_a")

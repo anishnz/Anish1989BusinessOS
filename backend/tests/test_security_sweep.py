@@ -65,6 +65,10 @@ SELF_ROUTES = {r for r in [
     "api/farmconnect/me/preferences/", "api/farmconnect/me/availability/", "api/farmconnect/me/availability/<uuid:pk>/",
     "api/farmconnect/me/availability-exceptions/", "api/farmconnect/me/availability-exceptions/<uuid:pk>/", "api/farmconnect/me/hours/",
     "api/farmconnect/me/hours/<uuid:pk>/flag/",
+    # Task F.3: open jobs and the student's own applications; logged-in students with a checked email only, 403 for anyone else
+    # (test_farmconnect_jobs.py). Staff routes (staff/...) are module-permission checked and are not listed here.
+    "api/farmconnect/jobs/", "api/farmconnect/jobs/<uuid:pk>/", "api/farmconnect/jobs/<uuid:pk>/apply/",
+    "api/farmconnect/me/applications/", "api/farmconnect/me/applications/<uuid:pk>/withdraw/",
     # The region names (a list of place names): a student or FarmConnect staff only, 403 for anyone else (test_farmconnect_availability.py)
     "api/farmconnect/regions/", "account/mfa/setup/", "account/mfa/verify/", "account/mfa/",
     # The user guide: every signed-in person may read it (no business data; login still needed, see test_guide.py).

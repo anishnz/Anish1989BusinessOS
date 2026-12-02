@@ -21,3 +21,15 @@ def check_expiry_task():
     from .services import check_expiry
 
     return for_each_business(lambda: check_expiry(), modules=("farmconnect",))
+
+
+@shared_task(name="farmconnect.application_email", ignore_result=True)
+def application_email_task(schema_name: str, application_id: str, kind: str):
+    """Task F.3: a short email to the student when they apply and when staff shortlist, accept or turn them down."""
+    from .jobs import send_email
+    from .models import JobApplication
+
+    with schema_context(schema_name):
+        application = JobApplication.objects.select_related("student__user", "job__farm").filter(pk=application_id).first()
+        if application is not None:
+            send_email(application, kind)

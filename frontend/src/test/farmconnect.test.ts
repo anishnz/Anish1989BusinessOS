@@ -168,3 +168,106 @@ describe("FarmConnect availability and hours (F.2)", () => {
     expect(today(new Date(2026, 0, 5, 23, 30))).toBe("2026-01-05");
   });
 });
+
+/* ---- Farms, jobs and applications (task F.3) ---- */
+import {
+  applicationTone, applyState, canWithdraw, dateRangeText, dateText, isActiveApplication, jobProblem, jobSearchQuery, jobState,
+  listOf, staffMoves, STAFF_MOVES,
+} from "../farmconnect";
+import type { ApplicationStatus } from "../types";
+
+describe("FarmConnect jobs (F.3)", () => {
+  const job = (status: "draft" | "published" | "closed", end_date: string, application_deadline: string | null = null) => ({ status, end_date, application_deadline });
+
+  it("works out where a job is in its life", () => {
+    expect(jobState(job("draft", "2027-01-01"), "2026-12-02")).toBe("draft");
+    expect(jobState(job("closed", "2027-01-01"), "2026-12-02")).toBe("closed");
+    expect(jobState(job("published", "2027-01-01"), "2026-12-02")).toBe("open");
+    expect(jobState(job("published", "2026-12-02"), "2026-12-02")).toBe("open"); // the last day still counts
+    expect(jobState(job("published", "2026-12-01"), "2026-12-02")).toBe("ended");
+    expect(jobState(job("published", "2027-01-01", "2026-12-02"), "2026-12-02")).toBe("open"); // deadline day still counts
+    expect(jobState(job("published", "2027-01-01", "2026-12-01"), "2026-12-02")).toBe("deadline_passed");
+    expect(jobState(job("published", "2026-12-01", "2026-11-30"), "2026-12-02")).toBe("ended"); // ended wins over deadline
+    expect(jobState(job("draft", "2026-01-01"), "2026-12-02")).toBe("draft");
+  });
+
+  it("allows only the staff moves the server allows", () => {
+    expect(staffMoves("applied")).toEqual(["under_review", "shortlisted", "rejected"]);
+    expect(staffMoves("under_review")).toEqual(["shortlisted", "accepted", "rejected"]);
+    expect(staffMoves("shortlisted")).toEqual(["accepted", "rejected"]);
+    expect(staffMoves("accepted")).toEqual(["completed", "rejected"]);
+    for (const end of ["rejected", "withdrawn", "completed"] as ApplicationStatus[]) expect(staffMoves(end)).toEqual([]);
+    expect(staffMoves("applied")).not.toContain("accepted");
+    expect(Object.keys(STAFF_MOVES)).toHaveLength(7);
+  });
+
+  it("knows which applications still count and which can be withdrawn", () => {
+    expect(isActiveApplication("applied")).toBe(true);
+    expect(isActiveApplication("accepted")).toBe(true);
+    expect(isActiveApplication("completed")).toBe(true);
+    expect(isActiveApplication("rejected")).toBe(false);
+    expect(isActiveApplication("withdrawn")).toBe(false);
+    expect(["applied", "under_review", "shortlisted"].every((s) => canWithdraw(s as ApplicationStatus))).toBe(true);
+    expect(["accepted", "rejected", "withdrawn", "completed"].some((s) => canWithdraw(s as ApplicationStatus))).toBe(false);
+    expect(applicationTone("accepted")).toBe("ok");
+    expect(applicationTone("completed")).toBe("ok");
+    expect(applicationTone("rejected")).toBe("needs");
+    expect(applicationTone("shortlisted")).toBe("");
+  });
+
+  it("decides what the apply area shows", () => {
+    const open = { verified_only: false, my_application: null };
+    const restricted = { verified_only: true, my_application: null };
+    expect(applyState(open, "under_review").show).toBe("form");
+    expect(applyState(open, "pending_documents").show).toBe("form");
+    expect(applyState(restricted, "approved").show).toBe("form");
+    expect(applyState(restricted, "under_review")).toEqual({ show: "blocked", message: "Only verified students can apply for this job." });
+    expect(applyState(open, "suspended").show).toBe("blocked");
+    expect(applyState(open, "expired").show).toBe("blocked");
+    expect(applyState({ ...open, can_apply: false, why_not: "This job is no longer taking applications." }, "approved"))
+      .toEqual({ show: "blocked", message: "This job is no longer taking applications." });
+    const mine = { verified_only: true, my_application: { id: "a", status: "shortlisted" as const, status_label: "Shortlisted" } };
+    expect(applyState(mine, "approved")).toEqual({ show: "applied", message: "You applied. Status: Shortlisted." });
+    // After a withdrawn or rejected application the student may apply again.
+    const again = { verified_only: false, my_application: { id: "a", status: "withdrawn" as const, status_label: "Withdrawn" } };
+    expect(applyState(again, "approved").show).toBe("form");
+  });
+
+  it("builds the search query", () => {
+    expect(jobSearchQuery({})).toBe("");
+    expect(jobSearchQuery({ q: "  kiwi ", page: 1 })).toBe("?q=kiwi");
+    expect(jobSearchQuery({ q: "   " })).toBe("");
+    expect(jobSearchQuery({ region: "3", work_type: "picking", starts_after: "2026-12-01", starts_before: "2027-01-31", page: 2 }))
+      .toBe("?region=3&work_type=picking&starts_after=2026-12-01&starts_before=2027-01-31&page=2");
+    expect(jobSearchQuery({ q: "a&b" })).toBe("?q=a%26b");
+  });
+
+  it("writes dates in plain words", () => {
+    expect(dateText("2026-12-07")).toBe("7 Dec 2026");
+    expect(dateText("2027-01-31")).toBe("31 Jan 2027");
+    expect(dateText("soon")).toBe("soon");
+    expect(dateRangeText("2026-12-07", "2027-02-28")).toBe("7 Dec 2026 to 28 Feb 2027");
+    expect(dateRangeText("2026-12-07", "2026-12-07")).toBe("7 Dec 2026");
+  });
+
+  it("checks a job before staff save it", () => {
+    const ok = { farm: "f", title: "Picking", start_date: "2026-12-07", end_date: "2027-01-31", workers_required: "5", application_deadline: "" };
+    expect(jobProblem(ok)).toBe("");
+    expect(jobProblem({ ...ok, farm: "" })).toMatch(/farm/);
+    expect(jobProblem({ ...ok, title: "  " })).toMatch(/title/);
+    expect(jobProblem({ ...ok, end_date: "2026-12-06" })).toMatch(/end date/);
+    expect(jobProblem({ ...ok, end_date: "2026-12-07" })).toBe("");
+    expect(jobProblem({ ...ok, workers_required: "0" })).toMatch(/1 to 500/);
+    expect(jobProblem({ ...ok, workers_required: "501" })).toMatch(/1 to 500/);
+    expect(jobProblem({ ...ok, workers_required: "500" })).toBe("");
+    expect(jobProblem({ ...ok, workers_required: "2.5" })).toMatch(/whole number/);
+    expect(jobProblem({ ...ok, application_deadline: "2027-02-01" })).toMatch(/deadline/);
+    expect(jobProblem({ ...ok, application_deadline: "2027-01-31" })).toBe("");
+  });
+
+  it("reads lists as arrays or pages", () => {
+    expect(listOf([1, 2])).toEqual([1, 2]);
+    expect(listOf({ results: [3] })).toEqual([3]);
+    expect(listOf(null)).toEqual([]);
+  });
+});

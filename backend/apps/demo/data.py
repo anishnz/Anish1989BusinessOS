@@ -164,6 +164,29 @@ STUDENT_WEEKS = {
 }
 
 
+# Task F.3: a place that is only a trip start, routes, made-up farms (no phone numbers: they could be real), jobs and applications
+TRIP_REGIONS = ["Auckland"]
+ROUTES = [("Auckland", "Tauranga"), ("Auckland", "Te Puke")]
+FARMS = [
+    # (name, category, region, status, about)
+    ("Kaimai Kiwifruit Orchard (test)", "kiwifruit", "Te Puke", "published", "A made-up kiwifruit orchard for testing."),
+    ("Bay Avocado Grove (test)", "avocado", "Katikati", "published", "A made-up avocado grove for testing."),
+    ("Sunny Berries (test)", "berries", "Tauranga", "published", "A made-up berry farm for testing."),
+    ("Harbour Packhouse (test)", "packhouse", "Te Puke", "draft", "A made-up packhouse, not published yet."),
+]
+JOBS = [
+    # (farm index, title, work type, start offset days, length days, verified_only, status, pay)
+    (0, "Kiwifruit thinning (test)", "thinning", -10, 50, True, "published", "NZ$23.50 an hour"),
+    (0, "Kiwifruit picking (test)", "picking", 30, 60, True, "published", "Piece rate per bin"),
+    (1, "Avocado picking (test)", "picking", 14, 30, False, "published", "NZ$24 an hour"),
+    (2, "Berry packing weekends (test)", "packing", 7, 90, False, "published", ""),
+    (2, "Berry planting (test)", "planting", 40, 20, True, "draft", ""),
+    (1, "Avocado pruning (test)", "pruning", -60, 30, True, "closed", "NZ$23.50 an hour"),
+]
+# (student index, job index, final statuses after "applied")
+APPLICATIONS = [(0, 0, ["under_review", "accepted"]), (1, 1, ["shortlisted"]), (1, 2, ["withdrawn"]), (2, 3, [])]
+
+
 def student_email(n: int) -> str:
     return f"student{n + 1}@farmconnect-test.example.com"
 

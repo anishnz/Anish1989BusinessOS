@@ -10,6 +10,7 @@ from __future__ import annotations
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpResponse
 from django.template.loader import render_to_string
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_safe
@@ -70,7 +71,7 @@ def robots(request):
 def sitemap(request):
     _require_site()
     version = content.live()
-    lastmod = f"<lastmod>{version.published_at:%Y-%m-%d}</lastmod>" if version else ""
+    lastmod = f"<lastmod>{timezone.localtime(version.published_at):%Y-%m-%d}</lastmod>" if version else ""  # the business's date, not UTC
     from apps.events.services import form_available
 
     extra = f"<url><loc>{_main_url(request, '/enquiry/')}</loc></url>" if form_available() else ""

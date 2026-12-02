@@ -312,13 +312,29 @@ def test_farmconnect_test_business(demo_password, settings, tmp_path, monkeypatc
         # Task F.2: regions, and availability and hours only for the two verified students
         from apps.farmconnect.models import Availability, AvailabilityException, Region, WorkHoursRecord
 
-        assert list(Region.objects.values_list("name", flat=True)) == ["Tauranga", "Te Puke", "Katikati", "Matamata"]
+        assert list(Region.objects.filter(work_region=True).values_list("name", flat=True)) == ["Tauranga", "Te Puke", "Katikati", "Matamata"]
         verified = set(StudentProfile.objects.filter(status="approved").values_list("pk", flat=True))
         assert set(Availability.objects.values_list("student", flat=True)) == verified and Availability.objects.count() == 7
         assert set(AvailabilityException.objects.values_list("student", flat=True)) == verified
         assert WorkHoursRecord.objects.count() == 21 and WorkHoursRecord.objects.filter(flagged=True).count() == 2  # one each
         assert not WorkHoursRecord.objects.filter(actual_hours__isnull=True).exists()
         assert StudentProfile.objects.filter(status="approved", desired_weekly_hours__isnull=False, preferred_region__isnull=False).count() == 2
+        # Task F.3: a trip-only region, routes, farms, jobs and applications in several steps
+        from apps.farmconnect import jobs as jb
+        from apps.farmconnect.models import ApplicationEvent, Farm, Job, JobApplication, Route
+
+        assert list(Region.objects.filter(work_region=False).values_list("name", flat=True)) == ["Auckland"]
+        assert [str(r) for r in Route.objects.all()] == ["Auckland to Tauranga", "Auckland to Te Puke"]
+        assert sorted(Farm.objects.values_list("status", flat=True)) == ["draft", "published", "published", "published"]
+        assert not Farm.objects.exclude(contact_phone="").exists()  # no phone numbers: they could belong to real people
+        assert sorted(Job.objects.values_list("status", flat=True)) == ["closed", "draft", "published", "published", "published", "published"]
+        assert jb.open_jobs().count() == 4 and Job.objects.filter(status="published", verified_only=False).count() == 2
+        assert sorted(JobApplication.objects.values_list("status", flat=True)) == ["accepted", "applied", "shortlisted", "withdrawn"]
+        accepted = JobApplication.objects.get(status="accepted")
+        assert list(accepted.events.values_list("to_status", flat=True)) == ["applied", "under_review", "accepted"]
+        assert JobApplication.objects.get(status="applied").student.status == "under_review"
+        assert ApplicationEvent.objects.count() == 8  # 3 + 2 + 2 + 1
+        assert WorkHoursRecord.objects.filter(job=accepted.job, student=accepted.student).count() == 1
     folder = tmp_path / "media" / "test_farmconnect" / "farmconnect"
     assert len(list(folder.iterdir())) == 7  # one test picture each for the seven who uploaded
     services.remove(actor_email="boss@platform.test")

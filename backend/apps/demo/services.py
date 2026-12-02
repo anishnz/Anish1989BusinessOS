@@ -597,18 +597,67 @@ def _farmconnect(users: dict, pw: str) -> None:
     the addresses are example.com).
     """
     from apps.farmconnect import services as fc
-    from apps.farmconnect.models import College, Region
+    from apps.farmconnect.models import College, Region, Route
 
     for name, city in data.COLLEGES:
         College.objects.create(name=name, city=city)
     for n, name in enumerate(data.REGIONS, start=1):
         Region.objects.create(name=name, sort_order=n)
+    for n, name in enumerate(data.TRIP_REGIONS, start=len(data.REGIONS) + 1):
+        Region.objects.create(name=name, sort_order=n, work_region=False)
+    for n, (origin, destination) in enumerate(data.ROUTES, start=1):
+        Route.objects.create(origin=Region.objects.get(name=origin), destination=Region.objects.get(name=destination), sort_order=n)
     college = College.objects.order_by("id").first()
     checker = users.get("verification_officer") or users.get("business_owner")
     today = timezone.localdate()
     picture = _test_png()
     with fc.no_emails():
         _students(college, checker, today, picture, pw)
+        _farms_and_jobs(users, today)
+
+
+def _farms_and_jobs(users: dict, today) -> None:
+    """Task F.3: made-up farms and jobs, and applications in several steps (no emails: inside no_emails())."""
+    from apps.farmconnect import jobs as jb
+    from apps.farmconnect.models import Region, StudentProfile, WorkHoursRecord
+
+    staff = users.get("business_owner")
+    farms = []
+    for name, category, region, status, about in data.FARMS:
+        farms.append(jb.create_farm({"name": name, "category": category, "region": Region.objects.get(name=region).pk, "status": status,
+                                     "about": about, "contact_person": "Made-up contact",
+                                     "contact_email": "farm@farmconnect-test.example.com",
+                                     "transport_notes": "Made-up: about 3 hours by car from Auckland."}, actor=staff))
+    jobs = []
+    for farm, title, work_type, start, days, verified_only, status, pay in data.JOBS:
+        job = jb.create_job({"farm": str(farms[farm].pk), "title": title, "description": "Made-up job for testing FarmConnect.",
+                             "work_type": work_type, "workers_required": 4, "pay_text": pay, "verified_only": verified_only,
+                             "start_date": (today + timedelta(days=start)).isoformat(),
+                             "end_date": (today + timedelta(days=start + days)).isoformat(),
+                             "working_days": "Monday to Friday", "working_hours": "7:30 am to 4 pm"}, actor=staff)
+        if status in ("published", "closed"):
+            from apps.farmconnect.models import Job
+
+            if job.end_date < today:  # an old job: publish it as if on its first day, then close it
+                Job.objects.filter(pk=job.pk).update(status=Job.Status.PUBLISHED, published_at=timezone.now() - timedelta(days=-start))
+            else:
+                job = jb.publish_job(job, actor=staff)
+        if status == "closed":
+            job = jb.close_job(job, actor=staff)
+        jobs.append(job)
+    students = list(StudentProfile.objects.order_by("student_code").exclude(student_code=None))
+    for student, job, moves in data.APPLICATIONS:
+        profile = students[student]
+        application = jb.apply(profile, jobs[job], "Made-up note: I am free on weekdays.", actor=profile.user)
+        for move in moves:
+            if move == "withdrawn":
+                application = jb.withdraw(application, actor=profile.user)
+            else:
+                application, _ = jb.set_status(application, move, actor=staff)
+    # one hours entry of the first student is for the job they were accepted for
+    record = WorkHoursRecord.objects.filter(student=students[0], flagged=False).order_by("-date").first()
+    if record is not None:
+        WorkHoursRecord.objects.filter(pk=record.pk).update(job=jobs[0])
 
 
 def _students(college, checker, today, picture: bytes, pw: str) -> None:

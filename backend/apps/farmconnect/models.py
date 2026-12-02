@@ -50,6 +50,8 @@ class Region(models.Model):
 
     name = models.CharField(max_length=80, unique=True)
     active = models.BooleanField(default=True)
+    # Task F.3: False for places that are only trip starts (e.g. Auckland); students pick work regions only
+    work_region = models.BooleanField("Work region", default=True)
     sort_order = models.PositiveIntegerField(default=0)
 
     class Meta:
@@ -57,6 +59,25 @@ class Region(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class Route(models.Model):
+    """Task F.3: a trip route between two regions (used by carpools in F.5); staff-kept so the service can grow beyond Auckland–Tauranga."""
+
+    origin = models.ForeignKey(Region, on_delete=models.PROTECT, related_name="routes_from")
+    destination = models.ForeignKey(Region, on_delete=models.PROTECT, related_name="routes_to")
+    active = models.BooleanField(default=True)
+    sort_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["sort_order", "origin__name", "destination__name"]
+        constraints = [
+            models.UniqueConstraint(fields=["origin", "destination"], name="fc_route_unique"),
+            models.CheckConstraint(condition=~models.Q(origin=models.F("destination")), name="fc_route_two_places"),
+        ]
+
+    def __str__(self):
+        return f"{self.origin} to {self.destination}"
 
 
 class StudentProfile(models.Model):
@@ -237,6 +258,8 @@ class WorkHoursRecord(models.Model):
     note = models.CharField(max_length=300, blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=SET_NULL_IN_BUSINESS, related_name="+")
     updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=SET_NULL_IN_BUSINESS, related_name="+")
+    # Task F.3: optionally the job the hours were for (accepting an application never adds hours by itself)
+    job = models.ForeignKey("Job", null=True, blank=True, on_delete=models.SET_NULL, related_name="hours")
     flagged = models.BooleanField(default=False)
     flag_note = models.CharField(max_length=300, blank=True)
     flagged_at = models.DateTimeField(null=True, blank=True)
@@ -254,3 +277,165 @@ class WorkHoursRecord(models.Model):
     @property
     def audit_label(self) -> str:
         return f"Hours {self.date} for {self.student}"
+
+
+# ---------------------------------------------------------------------------
+# Task F.3: farms, job listings and applications (admin-managed; no employer logins in Phase 1)
+# ---------------------------------------------------------------------------
+class Farm(models.Model):
+    class Category(models.TextChoices):
+        KIWIFRUIT = "kiwifruit", "Kiwifruit"
+        AVOCADO = "avocado", "Avocado"
+        ORCHARD = "orchard", "Orchard"
+        BERRIES = "berries", "Berries"
+        VEGETABLES = "vegetables", "Vegetables"
+        DAIRY = "dairy", "Dairy"
+        PACKHOUSE = "packhouse", "Packhouse"
+        OTHER = "other", "Other"
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        PUBLISHED = "published", "Published"
+        ARCHIVED = "archived", "Archived"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=120)
+    business_name = models.CharField(max_length=120, blank=True)
+    nzbn = models.CharField("NZBN", max_length=13, blank=True)
+    category = models.CharField(max_length=20, choices=Category.choices)
+    region = models.ForeignKey(Region, on_delete=models.PROTECT, related_name="farms")
+    address = models.CharField(max_length=200, blank=True)
+    website = models.URLField(max_length=200, blank=True)
+    # Staff only: never sent to students (students apply through FarmConnect)
+    contact_person = models.CharField(max_length=120, blank=True)
+    contact_phone = models.CharField(max_length=30, blank=True)
+    contact_email = models.EmailField(max_length=254, blank=True)
+    transport_notes = models.CharField(max_length=500, blank=True)
+    accommodation_notes = models.CharField(max_length=500, blank=True)
+    about = models.TextField(max_length=1000, blank=True)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT, db_index=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=SET_NULL_IN_BUSINESS, related_name="+")
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=SET_NULL_IN_BUSINESS, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def audit_label(self) -> str:
+        return f"Farm {self.name}"
+
+
+class Job(models.Model):
+    class WorkType(models.TextChoices):
+        PICKING = "picking", "Picking"
+        PACKING = "packing", "Packing"
+        PRUNING = "pruning", "Pruning"
+        THINNING = "thinning", "Thinning"
+        PLANTING = "planting", "Planting"
+        HARVESTING = "harvesting", "Harvesting"
+        GENERAL = "general", "General farm work"
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        PUBLISHED = "published", "Published"
+        CLOSED = "closed", "Closed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    farm = models.ForeignKey(Farm, on_delete=models.PROTECT, related_name="jobs")
+    title = models.CharField(max_length=120)
+    description = models.TextField(max_length=3000)
+    work_type = models.CharField(max_length=20, choices=WorkType.choices)
+    location = models.CharField(max_length=120, blank=True)
+    workers_required = models.PositiveIntegerField(default=1)
+    pay_text = models.CharField(max_length=120, blank=True, help_text="As the farm told us, for example \"NZ$23.50 an hour\". Not a promise.")
+    start_date = models.DateField()
+    end_date = models.DateField()
+    working_days = models.CharField(max_length=120, blank=True)
+    working_hours = models.CharField(max_length=120, blank=True)
+    requirements = models.TextField(max_length=1000, blank=True)
+    transport_text = models.CharField(max_length=500, blank=True)
+    accommodation_text = models.CharField(max_length=500, blank=True)
+    application_deadline = models.DateField(null=True, blank=True)
+    verified_only = models.BooleanField("Verified students only", default=True)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT)
+    version = models.PositiveIntegerField(default=1)
+    published_at = models.DateTimeField(null=True, blank=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=SET_NULL_IN_BUSINESS, related_name="+")
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=SET_NULL_IN_BUSINESS, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["start_date", "title"]
+        indexes = [models.Index(fields=["status", "start_date"])]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(end_date__gte=models.F("start_date")), name="fc_job_dates"),
+            models.CheckConstraint(condition=models.Q(workers_required__gte=1, workers_required__lte=500), name="fc_job_workers"),
+        ]
+
+    def __str__(self):
+        return self.title
+
+    @property
+    def audit_label(self) -> str:
+        return f"Job {self.title}"
+
+
+class JobApplication(models.Model):
+    class Status(models.TextChoices):
+        APPLIED = "applied", "Applied"
+        UNDER_REVIEW = "under_review", "Being looked at"
+        SHORTLISTED = "shortlisted", "Shortlisted"
+        ACCEPTED = "accepted", "Accepted"
+        REJECTED = "rejected", "Not successful"
+        WITHDRAWN = "withdrawn", "Withdrawn"
+        COMPLETED = "completed", "Completed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    job = models.ForeignKey(Job, on_delete=models.PROTECT, related_name="applications")
+    student = models.ForeignKey(StudentProfile, on_delete=models.PROTECT, related_name="applications")
+    cover_note = models.TextField(max_length=1000, blank=True)
+    job_version = models.PositiveIntegerField()
+    job_title = models.CharField(max_length=120)
+    student_was_verified = models.BooleanField(default=False)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.APPLIED)
+    reason = models.CharField(max_length=300, blank=True, help_text="Shown to the student (required when not successful).")
+    applied_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=SET_NULL_IN_BUSINESS, related_name="+")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    withdrawn_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-applied_at"]
+        indexes = [models.Index(fields=["job", "status"]), models.Index(fields=["student", "applied_at"])]
+        constraints = [
+            # one active application per student and job
+            models.UniqueConstraint(fields=["job", "student"], condition=~models.Q(status__in=["rejected", "withdrawn"]),
+                                    name="fc_one_active_application"),
+        ]
+
+    def __str__(self):
+        return f"{self.job_title} ({self.get_status_display()})"
+
+    @property
+    def audit_label(self) -> str:
+        return f"Application {self.pk}"
+
+
+class ApplicationEvent(models.Model):
+    application = models.ForeignKey(JobApplication, on_delete=models.CASCADE, related_name="events")
+    from_status = models.CharField(max_length=20, blank=True)
+    to_status = models.CharField(max_length=20)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=SET_NULL_IN_BUSINESS, related_name="+")
+    note = models.CharField(max_length=300, blank=True)
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["at", "id"]

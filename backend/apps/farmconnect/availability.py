@@ -283,7 +283,18 @@ def _clean_hours(data: dict, current: WorkHoursRecord | None) -> dict:
         raise ValidationError({"scheduled_hours": "Enter the scheduled hours, the actual hours, or both."})
     if actual is not None and day > timezone.localdate():
         raise ValidationError({"actual_hours": "Actual hours cannot be for a future date."})
-    return {"date": day, "scheduled_hours": scheduled, "actual_hours": actual, "note": _text(pick("note"), "note", 300)}
+    out = {"date": day, "scheduled_hours": scheduled, "actual_hours": actual, "note": _text(pick("note"), "note", 300)}
+    if "job" in data:  # task F.3: optionally the job the hours were for
+        out["job"] = None
+        if data["job"] not in (None, ""):
+            from .jobs import _uuid
+            from .models import Job
+
+            job_id = _uuid(data["job"])
+            out["job"] = Job.objects.filter(pk=job_id).first() if job_id else None
+            if out["job"] is None:
+                raise ValidationError({"job": "Choose a job from the list."})
+    return out
 
 
 def _audit_values(record: WorkHoursRecord) -> dict:
@@ -338,7 +349,7 @@ def week_start(day: date) -> date:
 def hours_history(profile: StudentProfile, today: date | None = None) -> tuple[list[WorkHoursRecord], list[dict]]:
     """Records of the last 26 weeks (newest first) and the totals for each week that has any."""
     first = week_start(today or timezone.localdate()) - timedelta(weeks=HISTORY_WEEKS - 1)
-    records = list(WorkHoursRecord.objects.filter(student=profile, date__gte=first).select_related("created_by", "updated_by")
+    records = list(WorkHoursRecord.objects.filter(student=profile, date__gte=first).select_related("created_by", "updated_by", "job")
                    .order_by("-date", "-created_at"))
     weeks: dict[date, dict] = {}
     for record in records:

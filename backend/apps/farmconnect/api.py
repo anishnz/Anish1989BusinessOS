@@ -428,7 +428,8 @@ def hours_data(record: WorkHoursRecord) -> dict:
     by = record.created_by
     return {"id": str(record.pk), "date": record.date, "scheduled_hours": av.hours_text(record.scheduled_hours),
             "actual_hours": av.hours_text(record.actual_hours), "note": record.note, "flagged": record.flagged, "flag_note": record.flag_note,
-            "flagged_at": record.flagged_at, "created_by_name": (by.get_full_name() or by.email) if by else "", "updated_at": record.updated_at}
+            "flagged_at": record.flagged_at, "created_by_name": (by.get_full_name() or by.email) if by else "", "updated_at": record.updated_at,
+            "job": str(record.job_id) if record.job_id else None, "job_title": record.job.title if record.job_id else ""}
 
 
 def preferences_data(profile: StudentProfile) -> dict:
@@ -467,7 +468,7 @@ class Regions(APIView):
 
         if services.profile_of(request.user) is None and not policy.require(request.user, "farmconnect.view", request=request._request).allowed:
             return _forbidden("You do not have access to FarmConnect.")
-        return Response([{"id": r.id, "name": r.name} for r in Region.objects.filter(active=True)])
+        return Response([{"id": r.id, "name": r.name} for r in Region.objects.filter(active=True, work_region=True)])
 
 
 # Reading is open to the student's own account (a closed account cannot log in); changing needs a verified
@@ -577,3 +578,323 @@ class HoursRecord(_Staff):
     def delete(self, request, pk):
         av.delete_hours(get_object_or_404(WorkHoursRecord, pk=pk), actor=request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# ---------------------------------------------------------------------------
+# Task F.3: farms, jobs and applications
+#
+# The student (logged in, email checked; jobs are never public):
+#   GET  jobs/?q=&region=&work_type=&starts_after=&starts_before=&page=    open jobs, 20 a page
+#   GET  jobs/<id>/                         one open job, with can_apply and why_not
+#   POST jobs/<id>/apply/                   {"cover_note"}
+#   GET  me/applications/                   POST me/applications/<id>/withdraw/
+# Staff (farmconnect.view to read, farmconnect.edit to change):
+#   GET/POST staff/farms/                   GET/PATCH staff/farms/<id>/
+#   GET/POST staff/jobs/?status=&farm=&q=   GET/PATCH staff/jobs/<id>/   POST staff/jobs/<id>/publish/ | close/
+#   GET  staff/applications/?job=&status=   GET staff/applications/<id>/   POST staff/applications/<id>/status/
+# ---------------------------------------------------------------------------
+import math  # noqa: E402
+
+from . import jobs as jb  # noqa: E402
+from .models import Farm, Job, JobApplication  # noqa: E402
+
+JOBS_PER_PAGE = 20
+NO_DATE = object()
+
+
+def _person(user) -> str:
+    return (user.get_full_name() or user.email) if user else ""
+
+
+def _my_application(job: Job, profile: StudentProfile) -> dict | None:
+    application = JobApplication.objects.filter(job=job, student=profile).order_by("-applied_at").first()
+    if application is None:
+        return None
+    return {"id": str(application.pk), "status": application.status, "status_label": application.get_status_display()}
+
+
+def job_card(job: Job, profile: StudentProfile | None = None) -> dict:
+    data = {"id": str(job.pk), "title": job.title, "farm_name": job.farm.name, "region": job.farm.region_id, "region_name": job.farm.region.name,
+            "work_type": job.work_type, "work_type_label": job.get_work_type_display(), "location": job.location, "start_date": job.start_date,
+            "end_date": job.end_date, "application_deadline": job.application_deadline, "pay_text": job.pay_text,
+            "workers_required": job.workers_required, "verified_only": job.verified_only}
+    if profile is not None:
+        data["my_application"] = _my_application(job, profile)
+    return data
+
+
+def job_detail(job: Job, profile: StudentProfile) -> dict:
+    farm = job.farm
+    reason = jb.why_not(profile, job)
+    return {**job_card(job, profile), "description": job.description, "working_days": job.working_days, "working_hours": job.working_hours,
+            "requirements": job.requirements, "transport_text": job.transport_text, "accommodation_text": job.accommodation_text,
+            "version": job.version, "can_apply": not reason, "why_not": reason,
+            # the farm's contact details are for staff only
+            "farm": {"id": str(farm.pk), "name": farm.name, "category_label": farm.get_category_display(), "region_name": farm.region.name,
+                     "website": farm.website, "about": farm.about, "transport_notes": farm.transport_notes,
+                     "accommodation_notes": farm.accommodation_notes}}
+
+
+def application_data(application: JobApplication) -> dict:
+    job = application.job
+    return {"id": str(application.pk), "job": str(job.pk), "job_title": application.job_title, "farm_name": job.farm.name,
+            "start_date": job.start_date, "end_date": job.end_date, "status": application.status,
+            "status_label": application.get_status_display(), "reason": application.reason, "applied_at": application.applied_at,
+            "updated_at": application.updated_at, "can_withdraw": application.status in jb.WITHDRAWABLE}
+
+
+def staff_application_data(application: JobApplication, *, events: bool = False) -> dict:
+    student = application.student
+    data = {**application_data(application),
+            "student": {"id": str(student.pk), "public_username": student.public_username, "student_code": student.student_code,
+                        "name": student.full_name, "status": student.status, "status_label": student.get_status_display()},
+            "student_was_verified": application.student_was_verified, "cover_note": application.cover_note,
+            "job_version": application.job_version, "decided_by_name": _person(application.decided_by), "decided_at": application.decided_at}
+    if events:
+        data["events"] = [{"from_status": e.from_status, "to_status": e.to_status, "actor_name": _person(e.actor), "note": e.note, "at": e.at}
+                          for e in application.events.select_related("actor")]
+    return data
+
+
+def farm_data(farm: Farm) -> dict:
+    today = timezone_today()
+    return {"id": str(farm.pk), "name": farm.name, "business_name": farm.business_name, "nzbn": farm.nzbn, "category": farm.category,
+            "category_label": farm.get_category_display(), "region": farm.region_id, "region_name": farm.region.name, "address": farm.address,
+            "website": farm.website, "contact_person": farm.contact_person, "contact_phone": farm.contact_phone,
+            "contact_email": farm.contact_email, "transport_notes": farm.transport_notes, "accommodation_notes": farm.accommodation_notes,
+            "about": farm.about, "status": farm.status, "status_label": farm.get_status_display(), "job_count": farm.jobs.count(),
+            "open_job_count": farm.jobs.filter(jb.open_q(today)).count(), "created_at": farm.created_at, "updated_at": farm.updated_at}
+
+
+def staff_job_data(job: Job) -> dict:
+    today = timezone_today()
+    counts = {r["status"]: r["n"] for r in job.applications.values("status").annotate(n=Count("pk")).order_by()}
+    return {**job_card(job), "farm": str(job.farm_id), "description": job.description, "working_days": job.working_days,
+            "working_hours": job.working_hours, "requirements": job.requirements, "transport_text": job.transport_text,
+            "accommodation_text": job.accommodation_text, "status": job.status, "status_label": job.get_status_display(),
+            "version": job.version, "published_at": job.published_at, "closed_at": job.closed_at, "is_open": jb.is_open(job, today),
+            "ended": job.end_date < today, "application_counts": counts,
+            "accepted_count": counts.get(JobApplication.Status.ACCEPTED, 0) + counts.get(JobApplication.Status.COMPLETED, 0),
+            "created_at": job.created_at, "updated_at": job.updated_at}
+
+
+def timezone_today():
+    from django.utils import timezone
+
+    return timezone.localdate()
+
+
+def _query_date(request, key: str):
+    value = request.query_params.get(key)
+    if not value:
+        return None
+    from datetime import date
+
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return NO_DATE
+
+
+class _JobStudent(_Student):
+    """A student whose email is checked (jobs are never public)."""
+
+    def gate(self) -> Response | None:
+        if (stop := super().gate()):
+            return stop
+        if self.profile.status == S.PENDING_EMAIL:
+            return _forbidden("Check your email first.")
+        return None
+
+
+class Jobs(_JobStudent):
+    def get(self, request):
+        if (stop := self.gate()):
+            return stop
+        rows = jb.open_jobs()
+        q = (request.query_params.get("q") or "").strip()[:100]
+        if q:
+            rows = rows.filter(Q(title__icontains=q) | Q(farm__name__icontains=q) | Q(location__icontains=q) | Q(description__icontains=q))
+        region = request.query_params.get("region")
+        if region:
+            if not region.isdigit():
+                return Response({"detail": "Unknown region."}, status=status.HTTP_400_BAD_REQUEST)
+            rows = rows.filter(farm__region_id=int(region))
+        work_type = request.query_params.get("work_type")
+        if work_type:
+            if work_type not in Job.WorkType.values:
+                return Response({"detail": "Unknown type of work."}, status=status.HTTP_400_BAD_REQUEST)
+            rows = rows.filter(work_type=work_type)
+        after, before = _query_date(request, "starts_after"), _query_date(request, "starts_before")
+        if after is NO_DATE or before is NO_DATE:
+            return Response({"detail": "Use dates as YYYY-MM-DD."}, status=status.HTTP_400_BAD_REQUEST)
+        if after:
+            rows = rows.filter(start_date__gte=after)
+        if before:
+            rows = rows.filter(start_date__lte=before)
+        rows = rows.order_by("start_date", "title", "pk")
+        count = rows.count()
+        pages = max(1, math.ceil(count / JOBS_PER_PAGE))
+        try:
+            page = min(max(1, int(request.query_params.get("page") or 1)), pages)
+        except ValueError:
+            page = 1
+        chunk = rows[(page - 1) * JOBS_PER_PAGE: page * JOBS_PER_PAGE]
+        return Response({"count": count, "page": page, "pages": pages, "results": [job_card(j, self.profile) for j in chunk]})
+
+
+class JobDetail(_JobStudent):
+    def get(self, request, pk):
+        if (stop := self.gate()):
+            return stop
+        return Response(job_detail(get_object_or_404(jb.open_jobs(), pk=pk), self.profile))
+
+
+class ApplyForJob(_JobStudent):
+    def post(self, request, pk):
+        if (stop := self.gate()):
+            return stop
+        job = get_object_or_404(Job.objects.select_related("farm"), pk=pk, status=Job.Status.PUBLISHED, farm__status=Farm.Status.PUBLISHED)
+        try:
+            application = jb.apply(self.profile, job, request.data.get("cover_note"), actor=request.user)
+        except jb.Conflict as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+        except jb.TooMany as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+        except PermissionError as exc:
+            return _forbidden(str(exc))
+        except DjangoValidationError as exc:
+            return _error(exc)
+        return Response(application_data(application), status=status.HTTP_201_CREATED)
+
+
+class MyApplications(_JobStudent):
+    def get(self, request):
+        if (stop := self.gate()):
+            return stop
+        rows = JobApplication.objects.filter(student=self.profile).select_related("job__farm")
+        return Response([application_data(a) for a in rows])
+
+
+class WithdrawApplication(_JobStudent):
+    def post(self, request, pk):
+        if (stop := self.gate()):
+            return stop
+        application = get_object_or_404(JobApplication, pk=pk, student=self.profile)
+        application, stop = _run(jb.withdraw, application, actor=request.user)
+        return stop or Response(application_data(JobApplication.objects.select_related("job__farm").get(pk=application.pk)))
+
+
+class StaffFarms(_Staff):
+    permission_actions = {"POST": "edit"}
+
+    def get(self, request):
+        rows = Farm.objects.select_related("region")
+        wanted = request.query_params.get("status")
+        if wanted:
+            rows = rows.filter(status=wanted)
+        q = (request.query_params.get("q") or "").strip()
+        if q:
+            rows = rows.filter(Q(name__icontains=q) | Q(business_name__icontains=q))
+        return Response([farm_data(f) for f in rows])
+
+    def post(self, request):
+        farm, stop = _run(jb.create_farm, request.data, actor=request.user)
+        return stop or Response(farm_data(farm), status=status.HTTP_201_CREATED)
+
+
+class StaffFarm(_Staff):
+    permission_actions = {"PATCH": "edit"}
+
+    def get(self, request, pk):
+        return Response(farm_data(get_object_or_404(Farm.objects.select_related("region"), pk=pk)))
+
+    def patch(self, request, pk):
+        farm, stop = _run(jb.update_farm, get_object_or_404(Farm, pk=pk), request.data, actor=request.user)
+        return stop or Response(farm_data(Farm.objects.select_related("region").get(pk=farm.pk)))
+
+
+class StaffJobs(_Staff):
+    permission_actions = {"POST": "edit"}
+
+    def get(self, request):
+        rows = Job.objects.select_related("farm", "farm__region")
+        wanted = request.query_params.get("status")
+        if wanted:
+            if wanted not in Job.Status.values:
+                return Response({"detail": "Unknown status."}, status=status.HTTP_400_BAD_REQUEST)
+            rows = rows.filter(status=wanted)
+        farm = request.query_params.get("farm")
+        if farm:
+            rows = rows.filter(farm_id=jb._uuid(farm))
+        q = (request.query_params.get("q") or "").strip()
+        if q:
+            rows = rows.filter(Q(title__icontains=q) | Q(farm__name__icontains=q))
+        return Response([staff_job_data(j) for j in rows.order_by("-start_date", "title")])
+
+    def post(self, request):
+        job, stop = _run(jb.create_job, request.data, actor=request.user)
+        return stop or Response(staff_job_data(Job.objects.select_related("farm__region").get(pk=job.pk)), status=status.HTTP_201_CREATED)
+
+
+class StaffJob(_Staff):
+    permission_actions = {"PATCH": "edit"}
+
+    def get(self, request, pk):
+        return Response(staff_job_data(get_object_or_404(Job.objects.select_related("farm__region"), pk=pk)))
+
+    def patch(self, request, pk):
+        job, stop = _run(jb.update_job, get_object_or_404(Job, pk=pk), request.data, actor=request.user)
+        return stop or Response(staff_job_data(Job.objects.select_related("farm__region").get(pk=job.pk)))
+
+
+class PublishJob(_Staff):
+    permission_actions = {"POST": "edit"}
+
+    def post(self, request, pk):
+        job, stop = _run(jb.publish_job, get_object_or_404(Job, pk=pk), actor=request.user)
+        return stop or Response(staff_job_data(Job.objects.select_related("farm__region").get(pk=job.pk)))
+
+
+class CloseJob(_Staff):
+    permission_actions = {"POST": "edit"}
+
+    def post(self, request, pk):
+        job = jb.close_job(get_object_or_404(Job, pk=pk), actor=request.user)
+        return Response(staff_job_data(Job.objects.select_related("farm__region").get(pk=job.pk)))
+
+
+class StaffApplications(_Staff):
+    def get(self, request):
+        rows = JobApplication.objects.select_related("job__farm", "student", "decided_by")
+        job = request.query_params.get("job")
+        if job:
+            rows = rows.filter(job_id=jb._uuid(job))
+        wanted = request.query_params.get("status")
+        if wanted:
+            if wanted not in JobApplication.Status.values:
+                return Response({"detail": "Unknown status."}, status=status.HTTP_400_BAD_REQUEST)
+            rows = rows.filter(status=wanted)
+        return Response([staff_application_data(a) for a in rows])
+
+
+class StaffApplication(_Staff):
+    def get(self, request, pk):
+        application = get_object_or_404(JobApplication.objects.select_related("job__farm", "student", "decided_by"), pk=pk)
+        return Response(staff_application_data(application, events=True))
+
+
+class ApplicationStatus(_Staff):
+    permission_actions = {"POST": "edit"}
+
+    def post(self, request, pk):
+        application = get_object_or_404(JobApplication, pk=pk)
+        result, stop = _run(jb.set_status, application, str(request.data.get("status") or ""), request.data.get("reason"), actor=request.user)
+        if stop:
+            return stop
+        application, warning = result
+        data = staff_application_data(JobApplication.objects.select_related("job__farm", "student", "decided_by").get(pk=application.pk),
+                                      events=True)
+        if warning:
+            data["warning"] = warning
+        return Response(data)

@@ -1,5 +1,8 @@
 /** Helpers for the FarmConnect pages (task F.1). */
-import type { AvailabilityException, AvailabilitySlot, HoursRecord, StudentProfile, StudentStatus } from "./types";
+import type {
+  ApplicationStatus, AvailabilityException, AvailabilitySlot, FarmCategory, FarmStatus, HoursRecord, JobCard, JobStatus,
+  StudentProfile, StudentStatus, WorkType,
+} from "./types";
 
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const OK_TYPES: Record<string, string[]> = { pdf: ["application/pdf"], jpg: ["image/jpeg"], jpeg: ["image/jpeg"], png: ["image/png"] };
@@ -184,4 +187,167 @@ export function fieldErrors(data: unknown): Record<string, string> {
     if (text) out[k] = text;
   }
   return out;
+}
+
+/* ---- Farms, jobs and applications (task F.3) ---- */
+
+export const JOBS_NOTICE = "FarmConnect does not promise a job, hours or pay. Pay is shown as the farm told us. Check your own visa conditions with Immigration New Zealand.";
+export const PAY_NOTE = "As the farm told us, not a promise.";
+
+export const WORK_TYPES: { value: WorkType; label: string }[] = [
+  { value: "picking", label: "Picking" },
+  { value: "packing", label: "Packing" },
+  { value: "pruning", label: "Pruning" },
+  { value: "thinning", label: "Thinning" },
+  { value: "planting", label: "Planting" },
+  { value: "harvesting", label: "Harvesting" },
+  { value: "general", label: "General farm work" },
+];
+
+export const FARM_CATEGORIES: { value: FarmCategory; label: string }[] = [
+  { value: "kiwifruit", label: "Kiwifruit" },
+  { value: "avocado", label: "Avocado" },
+  { value: "orchard", label: "Orchard" },
+  { value: "berries", label: "Berries" },
+  { value: "vegetables", label: "Vegetables" },
+  { value: "dairy", label: "Dairy" },
+  { value: "packhouse", label: "Packhouse" },
+  { value: "other", label: "Other" },
+];
+
+export const FARM_STATUSES: { value: FarmStatus; label: string }[] = [
+  { value: "draft", label: "Draft" },
+  { value: "published", label: "Published" },
+  { value: "archived", label: "Archived" },
+];
+
+export const APPLICATION_LABELS: Record<ApplicationStatus, string> = {
+  applied: "Applied",
+  under_review: "Being looked at",
+  shortlisted: "Shortlisted",
+  accepted: "Accepted",
+  rejected: "Not successful",
+  withdrawn: "Withdrawn",
+  completed: "Completed",
+};
+
+/** The status moves staff may make from each status (mirrors the server). */
+export const STAFF_MOVES: Record<ApplicationStatus, ApplicationStatus[]> = {
+  applied: ["under_review", "shortlisted", "rejected"],
+  under_review: ["shortlisted", "accepted", "rejected"],
+  shortlisted: ["accepted", "rejected"],
+  accepted: ["completed", "rejected"],
+  rejected: [],
+  withdrawn: [],
+  completed: [],
+};
+
+/** Button text for a staff move. */
+export const MOVE_LABELS: Record<ApplicationStatus, string> = {
+  applied: "Applied",
+  under_review: "Look at it",
+  shortlisted: "Shortlist",
+  accepted: "Accept",
+  rejected: "Reject",
+  withdrawn: "Withdraw",
+  completed: "Mark completed",
+};
+
+export function staffMoves(status: ApplicationStatus): ApplicationStatus[] {
+  return STAFF_MOVES[status] ?? [];
+}
+
+/** An application that still counts (not rejected or withdrawn). */
+export function isActiveApplication(status: ApplicationStatus): boolean {
+  return status !== "rejected" && status !== "withdrawn";
+}
+
+/** Students may withdraw while the application is still open. */
+export function canWithdraw(status: ApplicationStatus): boolean {
+  return status === "applied" || status === "under_review" || status === "shortlisted";
+}
+
+/** Colour of an application status pill. */
+export function applicationTone(status: ApplicationStatus): "ok" | "needs" | "" {
+  if (status === "accepted" || status === "completed") return "ok";
+  if (status === "rejected") return "needs";
+  return "";
+}
+
+export type JobState = "draft" | "open" | "deadline_passed" | "ended" | "closed";
+
+/** Where a job is in its life, on a given day (YYYY-MM-DD). */
+export function jobState(job: { status: JobStatus; end_date: string; application_deadline: string | null }, day: string): JobState {
+  if (job.status === "draft") return "draft";
+  if (job.status === "closed") return "closed";
+  if (job.end_date < day) return "ended";
+  if (job.application_deadline && job.application_deadline < day) return "deadline_passed";
+  return "open";
+}
+
+export const JOB_STATE_LABELS: Record<JobState, string> = {
+  draft: "Draft",
+  open: "Open",
+  deadline_passed: "Deadline passed",
+  ended: "Ended",
+  closed: "Closed",
+};
+
+/** "2026-12-07" and "2027-02-28" -> "7 Dec 2026 to 28 Feb 2027"; same day -> one date. */
+export function dateText(day: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!m) return day;
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  return `${Number(m[3])} ${months[Number(m[2]) - 1]} ${m[1]}`;
+}
+
+export function dateRangeText(start: string, end: string): string {
+  if (!end || start === end) return dateText(start);
+  return `${dateText(start)} to ${dateText(end)}`;
+}
+
+/** What the apply area should show for a student. */
+export function applyState(
+  job: Pick<JobCard, "verified_only" | "my_application"> & { can_apply?: boolean; why_not?: string },
+  studentStatus: StudentStatus | undefined,
+): { show: "form" | "applied" | "blocked"; message: string } {
+  const mine = job.my_application;
+  if (mine && isActiveApplication(mine.status)) return { show: "applied", message: `You applied. Status: ${mine.status_label}.` };
+  if (job.can_apply === false) return { show: "blocked", message: job.why_not || "You cannot apply for this job." };
+  if (studentStatus && !["pending_documents", "under_review", "approved"].includes(studentStatus)) {
+    return { show: "blocked", message: "Your account cannot apply for jobs right now." };
+  }
+  if (job.verified_only && studentStatus !== "approved") return { show: "blocked", message: "Only verified students can apply for this job." };
+  return { show: "form", message: "" };
+}
+
+/** The query string for the job search ("" when there are no filters). Empty values are left out; page 1 is left out. */
+export function jobSearchQuery(f: { q?: string; region?: string; work_type?: string; starts_after?: string; starts_before?: string; page?: number }): string {
+  const p = new URLSearchParams();
+  if (f.q?.trim()) p.set("q", f.q.trim());
+  if (f.region) p.set("region", f.region);
+  if (f.work_type) p.set("work_type", f.work_type);
+  if (f.starts_after) p.set("starts_after", f.starts_after);
+  if (f.starts_before) p.set("starts_before", f.starts_before);
+  if (f.page && f.page > 1) p.set("page", String(f.page));
+  const text = p.toString();
+  return text ? `?${text}` : "";
+}
+
+/** A quick check before staff save a job. "" means fine. */
+export function jobProblem(j: { title: string; farm: string; start_date: string; end_date: string; workers_required: string | number; application_deadline: string }): string {
+  if (!j.farm) return "Choose the farm.";
+  if (!j.title.trim()) return "Enter a title.";
+  if (!j.start_date || !j.end_date) return "Enter the start and end date.";
+  if (j.end_date < j.start_date) return "The end date must be on or after the start date.";
+  const n = Number(j.workers_required);
+  if (!Number.isInteger(n) || n < 1 || n > 500) return "Workers needed must be a whole number from 1 to 500.";
+  if (j.application_deadline && j.application_deadline > j.end_date) return "The application deadline must be on or before the end date.";
+  return "";
+}
+
+/** Lists from the API may come as an array or as a page ({results}). */
+export function listOf<T>(data: T[] | { results: T[] } | null | undefined): T[] {
+  if (!data) return [];
+  return Array.isArray(data) ? data : data.results ?? [];
 }

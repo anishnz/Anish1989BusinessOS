@@ -554,6 +554,9 @@ export interface HoursRecord {
   flagged_at: string | null;
   created_by_name: string;
   updated_at: string;
+  /** Task F.3: the farm job this entry is for, if staff picked one. */
+  job?: string | null;
+  job_title?: string;
 }
 
 export interface HoursWeek {
@@ -565,4 +568,157 @@ export interface HoursWeek {
 export interface HoursList {
   records: HoursRecord[];
   weeks: HoursWeek[];
+}
+
+/* ---- Farms, jobs and applications (task F.3) ---- */
+
+export type FarmCategory = "kiwifruit" | "avocado" | "orchard" | "berries" | "vegetables" | "dairy" | "packhouse" | "other";
+export type FarmStatus = "draft" | "published" | "archived";
+export type WorkType = "picking" | "packing" | "pruning" | "thinning" | "planting" | "harvesting" | "general";
+export type JobStatus = "draft" | "published" | "closed";
+export type ApplicationStatus = "applied" | "under_review" | "shortlisted" | "accepted" | "rejected" | "withdrawn" | "completed";
+
+export interface MyApplicationRef {
+  id: string;
+  status: ApplicationStatus;
+  status_label: string;
+}
+
+export interface JobCard {
+  id: string;
+  title: string;
+  farm_name: string;
+  region: number;
+  region_name: string;
+  work_type: WorkType;
+  work_type_label: string;
+  location: string;
+  start_date: string;
+  end_date: string;
+  application_deadline: string | null;
+  pay_text: string;
+  workers_required: number;
+  verified_only: boolean;
+  my_application: MyApplicationRef | null;
+}
+
+export interface JobSearchPage {
+  count: number;
+  page: number;
+  pages: number;
+  results: JobCard[];
+}
+
+export interface JobFarmInfo {
+  id: string;
+  name: string;
+  category_label: string;
+  region_name: string;
+  website: string;
+  about: string;
+  transport_notes: string;
+  accommodation_notes: string;
+}
+
+export interface JobDetail extends JobCard {
+  description: string;
+  working_days: string;
+  working_hours: string;
+  requirements: string;
+  transport_text: string;
+  accommodation_text: string;
+  version: number;
+  farm: JobFarmInfo;
+  can_apply: boolean;
+  why_not: string;
+}
+
+export interface Application {
+  id: string;
+  job: string;
+  job_title: string;
+  farm_name: string;
+  start_date: string;
+  end_date: string;
+  status: ApplicationStatus;
+  status_label: string;
+  reason: string;
+  applied_at: string;
+  updated_at: string;
+  can_withdraw: boolean;
+}
+
+export interface ApplicationEvent {
+  from_status: string;
+  to_status: string;
+  actor_name: string;
+  note: string;
+  at: string;
+}
+
+export interface StaffApplication extends Application {
+  student: { id: string; public_username: string | null; student_code: string | null; name: string; status: StudentStatus; status_label: string };
+  student_was_verified: boolean;
+  cover_note: string;
+  job_version: number;
+  decided_by_name: string;
+  decided_at: string | null;
+  events?: ApplicationEvent[];
+  warning?: string;
+}
+
+export interface Farm {
+  id: string;
+  name: string;
+  business_name: string;
+  nzbn: string;
+  category: FarmCategory;
+  category_label: string;
+  region: number;
+  region_name: string;
+  address: string;
+  website: string;
+  contact_person: string;
+  contact_phone: string;
+  contact_email: string;
+  transport_notes: string;
+  accommodation_notes: string;
+  about: string;
+  status: FarmStatus;
+  job_count: number;
+  open_job_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StaffJob {
+  id: string;
+  farm: string;
+  farm_name: string;
+  region_name: string;
+  title: string;
+  description: string;
+  work_type: WorkType;
+  location: string;
+  workers_required: number;
+  pay_text: string;
+  start_date: string;
+  end_date: string;
+  working_days: string;
+  working_hours: string;
+  requirements: string;
+  transport_text: string;
+  accommodation_text: string;
+  application_deadline: string | null;
+  verified_only: boolean;
+  status: JobStatus;
+  version: number;
+  published_at: string | null;
+  closed_at: string | null;
+  is_open: boolean;
+  ended: boolean;
+  application_counts: Partial<Record<ApplicationStatus, number>>;
+  accepted_count: number;
+  created_at?: string;
+  updated_at?: string;
 }

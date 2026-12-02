@@ -7,11 +7,21 @@ from django.urls import reverse
 from apps.core.business import BusinessOnlyAdminMixin
 
 from . import services
-from .models import College, FarmConnectSettings, Region
+
+
+class _EditAdds:
+    """FarmConnect has no "create" action: FarmConnect – Edit may also add colleges, regions and routes (task F.3)."""
+
+    def has_add_permission(self, request, *args):
+        opts = self.model._meta
+        return super().has_add_permission(request, *args) or (
+            self.has_module_permission(request) and request.user.has_perm(f"{opts.app_label}.change_{opts.model_name}"))
+
+from .models import College, Farm, FarmConnectSettings, Job, Region, Route
 
 
 @admin.register(College)
-class CollegeAdmin(BusinessOnlyAdminMixin, admin.ModelAdmin):
+class CollegeAdmin(_EditAdds, BusinessOnlyAdminMixin, admin.ModelAdmin):
     list_display = ["name", "city", "is_active"]
     list_filter = ["is_active"]
     search_fields = ["name", "city"]
@@ -37,13 +47,52 @@ class FarmConnectSettingsAdmin(BusinessOnlyAdminMixin, admin.ModelAdmin):
 
 
 @admin.register(Region)
-class RegionAdmin(BusinessOnlyAdminMixin, admin.ModelAdmin):
+class RegionAdmin(_EditAdds, BusinessOnlyAdminMixin, admin.ModelAdmin):
     """Task F.2: work regions students can prefer (F.3 adds farms and jobs to them)."""
 
-    list_display = ["name", "active", "sort_order"]
-    list_editable = ["active", "sort_order"]
-    list_filter = ["active"]
+    list_display = ["name", "active", "work_region", "sort_order"]
+    list_editable = ["active", "work_region", "sort_order"]
+    list_filter = ["active", "work_region"]
     search_fields = ["name"]
 
     def has_delete_permission(self, request, obj=None):
         return False  # switch a region off instead: students point to it
+
+
+@admin.register(Route)
+class RouteAdmin(_EditAdds, BusinessOnlyAdminMixin, admin.ModelAdmin):
+    """Task F.3: trip routes between regions (carpools use them in F.5)."""
+
+    list_display = ["__str__", "active", "sort_order"]
+    list_editable = ["active", "sort_order"]
+    list_filter = ["active"]
+
+    def has_delete_permission(self, request, obj=None):
+        return False  # switch a route off instead
+
+
+class _ReadOnly(BusinessOnlyAdminMixin, admin.ModelAdmin):
+    """Task F.3: farms and jobs are kept in the staff app (/app/farms, /app/farm-jobs); here they are a read-only list."""
+
+    def has_add_permission(self, request, *args):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Farm)
+class FarmAdmin(_ReadOnly):
+    list_display = ["name", "category", "region", "status"]
+    list_filter = ["status", "category", "region"]
+    search_fields = ["name", "business_name"]
+
+
+@admin.register(Job)
+class JobAdmin(_ReadOnly):
+    list_display = ["title", "farm", "work_type", "start_date", "end_date", "status"]
+    list_filter = ["status", "work_type"]
+    search_fields = ["title", "farm__name"]
