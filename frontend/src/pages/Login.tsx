@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 
-import { ApiError } from "../api";
+import { api, ApiError } from "../api";
 import { isReady, useAuth } from "../auth";
 
 export default function Login() {
@@ -12,6 +12,12 @@ export default function Login() {
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
   const from = (useLocation().state as { from?: string } | null)?.from || "/";
+  const [students, setStudents] = useState(false);
+
+  useEffect(() => {
+    // FarmConnect (task F.1): offer student sign-up where this business has it
+    api<{ open: boolean }>("/api/farmconnect/sign-up/").then((r) => setStudents(r.open)).catch(() => setStudents(false));
+  }, []);
 
   if (isReady(state)) return <Navigate to={from} replace />;
 
@@ -43,6 +49,7 @@ export default function Login() {
         {error && <p className="error" role="alert">{error}</p>}
         <p><button className="primary" type="submit" disabled={busy}>{busy ? "Logging in…" : "Log in"}</button></p>
         <p className="small"><a href="/admin/password_reset/">Forgotten your password?</a></p>
+        {students && <p className="small">New student? <Link to="/join">Sign up for FarmConnect</Link></p>}
       </form>
     </div>
   );

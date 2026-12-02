@@ -22,6 +22,7 @@ business_urlpatterns = [
     path("api/reports/", include("apps.reports.urls")),
     path("api/website/", include(website_api)),
     path("api/events/", include(events_api)),
+    path("api/farmconnect/", include("apps.farmconnect.urls")),
     path("dashboard/", admin.site.admin_view(dashboard_page), name="dashboard"),
     path("settings/web-addresses/", admin.site.admin_view(web_addresses), name="web_addresses"),  # task 2.8
     path("", include("apps.setup.urls")),

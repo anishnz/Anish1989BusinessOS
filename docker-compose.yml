@@ -20,6 +20,8 @@ x-app: &app
   volumes:
     # Encrypted backups (task 1.14). Also copy them off this computer: Google Drive (Backups page).
     - backups_data:/app/backups
+    # Uploaded files, for example FarmConnect student IDs (task F.1), encrypted file by file
+    - media_data:/app/media
   depends_on:
     db:
       condition: service_healthy
@@ -102,3 +104,4 @@ volumes:
   postgres_data:
   redis_data:
   backups_data:
+  media_data:

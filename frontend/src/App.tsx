@@ -8,7 +8,12 @@ import Customers from "./pages/Customers";
 import DashboardPage from "./pages/Dashboard";
 import Enquiries from "./pages/Enquiries";
 import EnquiryDetail from "./pages/EnquiryDetail";
+import Join from "./pages/Join";
 import Packages from "./pages/Packages";
+import StudentDetail from "./pages/StudentDetail";
+import StudentHome from "./pages/StudentHome";
+import Students from "./pages/Students";
+import VerifyEmail from "./pages/VerifyEmail";
 import QuoteEditor from "./pages/QuoteEditor";
 import Inbox from "./pages/Inbox";
 import Login from "./pages/Login";
@@ -42,6 +47,8 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/mfa" element={<MfaVerify />} />
+      <Route path="/join" element={<Join />} />
+      <Route path="/verify-email" element={<VerifyEmail />} />
       <Route element={<Guard><Layout /></Guard>}>
         <Route index element={perms && !perms.usable.includes("reports.view") ? <Navigate to={homePath(perms.usable)} replace /> : <Guard needs="reports.view"><DashboardPage /></Guard>} />
         <Route path="orders" element={<Guard needs="orders.view"><Orders /></Guard>} />
@@ -57,6 +64,9 @@ export default function App() {
         <Route path="quotes/:id" element={<Guard needs="events.view"><QuoteEditor /></Guard>} />
         <Route path="customers" element={<Guard needs="crm.view"><Customers /></Guard>} />
         <Route path="website" element={<Guard needs="websites.view"><Website /></Guard>} />
+        <Route path="students" element={<Guard needs="farmconnect.view"><Students /></Guard>} />
+        <Route path="students/:id" element={<Guard needs="farmconnect.view"><StudentDetail /></Guard>} />
+        <Route path="student" element={<Guard needs="farmconnect.student"><StudentHome /></Guard>} />
         <Route path="nothing" element={<Nothing />} />
         <Route path="*" element={<Nothing notFound />} />
       </Route>

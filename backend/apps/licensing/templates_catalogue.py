@@ -25,6 +25,7 @@ INDUSTRY_MODULES = {
     "education_consultancy": {"crm", "marketing", "finance", "hr", "websites", "reports", "ai", "tickets", "learning", "referrals"},
     "e_learning": {"crm", "marketing", "finance", "websites", "reports", "ai", "tickets", "learning", "referrals"},
     "jobs": {"crm", "marketing", "finance", "websites", "reports", "ai", "tickets", "jobs", "learning"},
+    "student_community": {"farmconnect", "tickets", "reports"},
     "other": set(OPTIONAL_MODULES),
 }
 

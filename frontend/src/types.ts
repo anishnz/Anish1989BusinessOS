@@ -424,3 +424,72 @@ export interface Quote extends QuoteRow {
   warnings: string[];
   has_draft: number | null;
 }
+
+/** FarmConnect (task F.1). */
+export type StudentStatus = "pending_email" | "pending_documents" | "under_review" | "approved" | "rejected" | "suspended" | "expired" | "closed";
+
+export interface StudentDocument {
+  id: string;
+  kind: string;
+  kind_label: string;
+  status: "under_review" | "approved" | "rejected" | "expired" | "replaced";
+  status_label: string;
+  original_name: string;
+  content_type: string;
+  size: number;
+  uploaded_at: string;
+  expires_on: string | null;
+  reason: string;
+  reviewed_at: string | null;
+  has_file: boolean;
+  reviewed_by_email?: string;
+}
+
+export interface StudentProfile {
+  id: string;
+  status: StudentStatus;
+  status_label: string;
+  status_reason: string;
+  public_username: string | null;
+  student_code: string | null;
+  email: string;
+  first_name: string;
+  middle_name: string;
+  last_name: string;
+  nz_mobile: string;
+  whatsapp: string;
+  telegram: string;
+  college: number | null;
+  college_name: string;
+  course: string;
+  study_ends: string | null;
+  email_verified_at: string | null;
+  verified_at: string | null;
+  created_at: string;
+  documents: StudentDocument[];
+  verified_by_email?: string;
+  declared_nepali_student?: boolean;
+}
+
+export interface StudentRow {
+  id: string;
+  status: StudentStatus;
+  status_label: string;
+  public_username: string | null;
+  student_code: string | null;
+  name: string;
+  college_name: string;
+  created_at: string;
+  waiting: number;
+}
+
+export interface StudentPage extends Page<StudentRow> {
+  counts: Record<string, number>;
+  statuses: Choice[];
+}
+
+export interface College {
+  id: number;
+  name: string;
+  city: string;
+}

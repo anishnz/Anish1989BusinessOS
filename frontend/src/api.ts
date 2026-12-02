@@ -61,14 +61,16 @@ export function errorMessage(data: unknown, fallback: string): string {
 export async function api<T = unknown>(path: string, options: { method?: string; body?: unknown } = {}, retried = false): Promise<T> {
   const method = (options.method || "GET").toUpperCase();
   const headers: Record<string, string> = { Accept: "application/json" };
-  if (options.body !== undefined) headers["Content-Type"] = "application/json";
+  const isForm = typeof FormData !== "undefined" && options.body instanceof FormData;
+  // A file upload (FormData) sets its own Content-Type with the boundary
+  if (options.body !== undefined && !isForm) headers["Content-Type"] = "application/json";
   if (UNSAFE.has(method)) headers["X-CSRFToken"] = await getCsrf();
 
   const res = await fetch(path, {
     method,
     headers,
     credentials: "same-origin",
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    body: options.body === undefined ? undefined : isForm ? (options.body as FormData) : JSON.stringify(options.body),
   });
   if (res.status === 204) return undefined as T;
   const text = await res.text();

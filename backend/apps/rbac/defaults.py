@@ -65,6 +65,11 @@ TENANT_ROLES = {
     ),
     "support_agent": ("Support Agent", "Handles assigned customer tickets.", _only("tickets", "view", "create", "edit") | _only("orders", "view") | _only("crm", "view")),
     "employee": ("Employee", "Own profile, shifts and assigned tasks.", _only("tickets", "view", "create")),
+    "verification_officer": (
+        "Verification Officer",
+        "FarmConnect: checks students' documents and records the decision.",
+        _only("farmconnect", "view", "approve"),
+    ),
     "auditor": ("Auditor", "Read-only access to records and the audit log.", VIEW_EVERYTHING | _all("audit")),
     "teacher": ("Teacher or Trainer", "Assigned courses, learners and assessments.", _only("learning", "view", "create", "edit")),
     "customer": ("Customer", "Customer portal only (own orders and invoices).", set()),

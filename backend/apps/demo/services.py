@@ -1,7 +1,7 @@
 """
 Install and remove test data (task 1.18, D-126 to D-128).
 
-install() creates the six test businesses in apps/demo/data.py, each with:
+install() creates the seven test businesses in apps/demo/data.py, each with:
 users for every role (roleas<role>@anish1989.com.np, password DEMO_PASSWORD,
 two-step verification switched off as test accounts), business details,
 pickup and delivery settings, products, customers, orders in every step,
@@ -21,6 +21,8 @@ sends email or WhatsApp messages.
 from __future__ import annotations
 
 import secrets
+import shutil
+from pathlib import Path
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 
@@ -170,6 +172,10 @@ def _fill_business(spec: dict, index: int, pw: str) -> None:
     users = _users(index, pw)
     owner = users.get("business_owner")
     _profile(spec, owner)
+    if spec.get("farmconnect_only"):
+        _farmconnect(users, pw)
+        _tickets(users)
+        return
     _fulfilment()
     products = _products(spec, owner)
     _stock_received(spec, products, owner)
@@ -568,6 +574,70 @@ def _quotes(users: dict) -> None:
             quotes.new_version(quote, actor=staff)
 
 
+def _test_png() -> bytes:
+    """A plain grey 120x80 picture, made here: never a real ID card."""
+    import struct
+    import zlib
+
+    width, height = 120, 80
+    raw = b"".join(b"\x00" + b"\xc8\xc8\xc8" * width for _ in range(height))
+
+    def chunk(kind: bytes, body: bytes) -> bytes:
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+def _farmconnect(users: dict, pw: str) -> None:
+    """
+    Task F.1: made-up colleges and nine made-up students, one in each step of
+    the verification queue. Their "student IDs" are plain grey pictures. No
+    email is sent (the emails are only queued after the test data is made and
+    the addresses are example.com).
+    """
+    from apps.farmconnect import services as fc
+    from apps.farmconnect.models import College
+
+    for name, city in data.COLLEGES:
+        College.objects.create(name=name, city=city)
+    college = College.objects.order_by("id").first()
+    checker = users.get("verification_officer") or users.get("business_owner")
+    today = timezone.localdate()
+    picture = _test_png()
+    with fc.no_emails():
+        _students(college, checker, today, picture, pw)
+
+
+def _students(college, checker, today, picture: bytes, pw: str) -> None:
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from apps.farmconnect import services as fc
+    from apps.farmconnect.models import StudentDocument, StudentProfile
+
+    for n, (first, last, status) in enumerate(data.STUDENTS):
+        profile = fc.register({
+            "email": data.student_email(n), "password": pw, "first_name": first, "last_name": last + " (test)",
+            "nz_mobile": f"+6422055{n:04d}", "college": college.pk, "course": "Made-up course",
+            "declared_nepali_student": True, "accept_terms": True,
+        })
+        if status == "pending_email":
+            continue
+        profile = fc.verify_email(fc.verify_token(profile))
+        if status == "pending_documents":
+            continue
+        document = fc.upload_document(profile, SimpleUploadedFile("test-student-id.png", picture, content_type="image/png"))
+        if status in ("approved", "expired", "suspended"):
+            fc.decide(document, True, expires_on=today + timedelta(days=200 + n), actor=checker)
+        if status == "rejected_doc":
+            fc.decide(document, False, reason="Made-up reason: the photo is blurry", actor=checker)
+        if status == "expired":
+            StudentDocument.objects.filter(pk=document.pk).update(expires_on=today - timedelta(days=1))
+            fc.check_expiry()
+        if status == "suspended":
+            fc.set_account(StudentProfile.objects.get(pk=profile.pk), "suspend", reason="Made-up reason: test of a suspended account", actor=checker)
+
+
 def _conversations(customers: list, users: dict) -> None:
     from apps.inbox.models import Conversation, Message
 
@@ -759,6 +829,7 @@ def remove(*, actor_email: str = "") -> list[str]:
                 cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
             tenant.delete(force_drop=True)
             Ticket.objects.filter(from_schema=schema).delete()  # copies sent to platform support
+            shutil.rmtree(Path(settings.MEDIA_ROOT) / schema, ignore_errors=True)  # its uploaded files, e.g. test student IDs
             report.append(f"{name}: removed")
         gone, _ = User.objects.filter(email__startswith="roleas", email__endswith="@" + data.EMAIL_DOMAIN, is_superuser=False).delete()
         if gone:

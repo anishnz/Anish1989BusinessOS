@@ -1,12 +1,12 @@
 # 16. Test data, Log in as, and deleting safely
 
-*User guide, chapter 16 · Last updated 23 October 2026*
+*User guide, chapter 16 · Last updated 2 December 2026*
 
 **Who this is for:** the platform Super Admin (test data and Log in as). Section 16.5 (deleting) is for everyone.
 
 ## 16.1 What test data is
 
-**Install test data** makes six test businesses with made-up Nepali names, one for each pilot type:
+**Install test data** makes seven test businesses with made-up Nepali names, one for each pilot type:
 
 | Business | Type | Web address (laptop) |
 |---|---|---|
@@ -16,6 +16,9 @@
 | Basantapur Utsav Events | Events | `test-events.localhost` |
 | Sagarmatha Education Consultancy | Education consultancy | `test-education.localhost` |
 | Kaam Khoj Nepal Jobs | Jobs | `test-jobs.localhost` |
+| Nepal Student FarmConnect NZ (test) | Student community | `test-farmconnect.localhost` |
+
+The FarmConnect test business has no shop data. It has three made-up colleges and nine made-up students, one in each step of verification (chapter 25). Students log in as `student1@farmconnect-test.example.com` to `student9@…` with the test password. Their "student IDs" are plain grey pictures, and no emails are sent.
 
 Each one is at **2 White Street, Auckland City, Auckland 1010, New Zealand** and has:
 

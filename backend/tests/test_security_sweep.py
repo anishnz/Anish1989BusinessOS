@@ -50,11 +50,17 @@ PUBLIC_ROUTES = {
     "", "robots.txt", "sitemap.xml",
     # The public enquiry form (task 3.1): it only adds a new enquiry and shows nothing stored (test_enquiries.py)
     "enquiry/", "enquiry/thanks/",
+    # FarmConnect sign-up (task F.1): the college list, sign-up, the email link and the public username and badge only
+    # (test_farmconnect_accounts.py)
+    "api/farmconnect/colleges/", "api/farmconnect/sign-up/", "api/farmconnect/verify-email/", "api/farmconnect/profiles/<str:username>/",
 }
 # Pages about the logged-in person themselves.
 SELF_ROUTES = {r for r in [
     "api/auth/logout/", "api/auth/me/", "api/auth/mfa/verify/", "api/auth/mfa/totp/setup/", "api/auth/mfa/totp/confirm/",
-    "api/auth/mfa/backup-codes/", "api/rbac/me/permissions/", "account/mfa/setup/", "account/mfa/verify/", "account/mfa/",
+    "api/auth/mfa/backup-codes/", "api/rbac/me/permissions/",
+    # FarmConnect: a student's own account; refused (403) without a student account (test_farmconnect_accounts.py)
+    "api/farmconnect/me/", "api/farmconnect/me/resend-verification/", "api/farmconnect/me/documents/",
+    "api/farmconnect/me/documents/<uuid:pk>/", "api/farmconnect/me/documents/<uuid:pk>/file/", "api/farmconnect/me/close/", "account/mfa/setup/", "account/mfa/verify/", "account/mfa/",
     # The user guide: every signed-in person may read it (no business data; login still needed, see test_guide.py).
     "guide/", "guide/search/", "guide/images/<str:name>", "guide/<slug:slug>/",
 ]}
@@ -83,6 +89,8 @@ def concrete(route: str, values: dict | None = None) -> str:
         name = m.group(2)
         if values and name in values:
             return str(values[name])
+        if m.group(1) == "uuid":
+            return "00000000-0000-0000-0000-000000000001"
         return "1" if m.group(1) == "int" else ("tenant_a" if name == "schema" else "x")
 
     return "/" + PARAM.sub(sub, route)

@@ -75,6 +75,10 @@ class MyPermissionsView(APIView):
 
         codes = policy.effective_permissions(request.user)
         usable = sorted(c for c in codes if policy.check(request.user, c))
+        if connection.schema_name != "public":  # portal pages for people without staff roles (task F.1)
+            from apps.farmconnect.api import portal_codes
+
+            usable = sorted(set(usable) | set(portal_codes(request.user)))
         tenant = getattr(connection, "tenant", None)
         business = None
         if connection.schema_name != "public" and tenant is not None:

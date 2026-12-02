@@ -140,6 +140,26 @@ BUSINESSES = [
     },
 ]
 
+# Task F.1: the FarmConnect test business (students and verification only; no shop data)
+BUSINESSES.append({
+    "slug": "test_farmconnect", "name": "Nepal Student FarmConnect NZ (test)", "industry": "student_community", "type": "Student community",
+    "farmconnect_only": True,
+})
+
+COLLEGES = [("Test Institute of Technology", "Auckland"), ("Made-up College of Business", "Auckland"), ("Sample Polytechnic", "Tauranga")]
+
+# (first, last, status) for made-up students; every status the verification queue shows
+STUDENTS = [
+    ("Aarati", "Shrestha", "approved"), ("Bimal", "Gurung", "approved"), ("Chandra", "Rai", "under_review"),
+    ("Deepa", "Tamang", "under_review"), ("Ekraj", "Magar", "pending_documents"), ("Falgun", "Thapa", "rejected_doc"),
+    ("Gaurav", "Karki", "expired"), ("Hira", "Lama", "suspended"), ("Indira", "Poudel", "pending_email"),
+]
+
+
+def student_email(n: int) -> str:
+    return f"student{n + 1}@farmconnect-test.example.com"
+
+
 CONVERSATIONS = [
     [("in", "Namaste! Do you have khasi ko masu today?"), ("out", "Namaste dai! Yes, fresh goat came this morning. How much do you need?"),
      ("in", "2 kg curry cut, pickup at 5 pm please.")],

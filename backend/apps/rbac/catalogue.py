@@ -60,6 +60,8 @@ TENANT_MODULES = (
     Module("learning", "Courses and learning", CRUD + ("publish", "export")),
     Module("jobs", "Jobs and careers", CRUD + ("publish", "export")),
     Module("competitors", "Competitor intelligence", ("view", "create", "configure", "export")),
+    # Nepal Student FarmConnect NZ (task F.1): approve = check students' documents
+    Module("farmconnect", "FarmConnect: students, farm jobs and carpools", ("view", "edit", "approve", "configure", "export")),
 )
 
 # Modules of the platform itself (public schema, Super Admin side).

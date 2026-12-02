@@ -285,3 +285,31 @@ class TestPage:
     def test_remove_never_touches_a_real_business(self, db, demo_password, tenant_a):
         assert services.remove() == []
         assert Tenant.objects.filter(schema_name="tenant_a").exists()
+
+
+@pytest.mark.django_db
+def test_farmconnect_test_business(demo_password, settings, tmp_path, monkeypatch):
+    """Task F.1: a seventh test business with made-up students in every step of the queue; no emails; files removed with it."""
+    from apps.farmconnect import services as fc
+    from apps.farmconnect.models import College, StudentProfile
+
+    settings.MEDIA_ROOT = tmp_path / "media"
+    queued = []
+    monkeypatch.setattr(fc.transaction, "on_commit", lambda f, *a, **k: queued.append(f))
+    report = services.install(actor_email="boss@platform.test", only=["test_farmconnect"])
+    assert report[0] == "Nepal Student FarmConnect NZ (test): made" and queued == []  # no student emails
+    tenant = Tenant.objects.get(schema_name="test_farmconnect")
+    from apps.licensing.services import module_is_active
+
+    assert tenant.industry == "student_community" and module_is_active("farmconnect", tenant)
+    with schema_context("test_farmconnect"):
+        assert College.objects.count() == 3
+        statuses = sorted(StudentProfile.objects.values_list("status", flat=True))
+        assert statuses == sorted(["approved", "approved", "under_review", "under_review", "pending_documents", "pending_documents",
+                                   "expired", "suspended", "pending_email"])
+        assert all(p.user.email.endswith(".example.com") for p in StudentProfile.objects.select_related("user"))
+        assert not StudentProfile.objects.exclude(status="pending_email").filter(public_username__isnull=True).exists()
+    folder = tmp_path / "media" / "test_farmconnect" / "farmconnect"
+    assert len(list(folder.iterdir())) == 7  # one test picture each for the seven who uploaded
+    services.remove(actor_email="boss@platform.test")
+    assert not (tmp_path / "media" / "test_farmconnect").exists()

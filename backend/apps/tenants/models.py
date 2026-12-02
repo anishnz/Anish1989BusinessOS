@@ -27,6 +27,7 @@ class Tenant(TenantMixin):
         EDUCATION_CONSULTANCY = "education_consultancy", "Education consultancy"
         E_LEARNING = "e_learning", "Education / e-learning platform"
         JOBS = "jobs", "Job platform"
+        STUDENT_COMMUNITY = "student_community", "Student community (FarmConnect: farm jobs and carpools)"
         OTHER = "other", "Other"
 
     name = models.CharField(max_length=200)

@@ -172,3 +172,4 @@ label.check { display: inline-flex; align-items: center; gap: 6px; margin: 0; fo
 .website-preview { position: sticky; top: 70px; padding: 10px; }
 .website-preview iframe { width: 100%; height: 75vh; border: 1px solid var(--line); border-radius: 8px; margin-top: 8px; background: #fff; }
 @media (max-width: 1000px) { .website-preview { position: static; } .website-preview iframe { height: 70vh; } }
+.pill.ok { background: var(--good); color: #fff; }

@@ -27,5 +27,8 @@
   {"name": "enquiry-detail", "site": "business", "path": "/app/enquiries?status=quoted", "width": 1300, "height": 1300, "wait_for": "main table td a", "steps": [{"click": "main table td a", "wait_for": "h2:text-is('Details')"}], "selector": "main"},
   {"name": "packages", "site": "business", "path": "/app/packages", "width": 1300, "height": 900, "wait_for": "main table td strong", "selector": "main"},
   {"name": "quote-editor", "site": "business", "path": "/app/enquiries?status=quoted", "width": 1300, "height": 1400, "wait_for": "main table td a", "steps": [{"click": "main table td a", "wait_for": "h2:text-is('Quotes')"}, {"click": "main a:text-is('Q-0001 v2')", "wait_for": "h2:text-is('Total')"}], "selector": "main"},
+  {"name": "farmconnect-join", "site": "business", "path": "/app/join", "width": 900, "height": 1200, "wait_for": "h1:text-is('Join Nepal Student FarmConnect NZ')"},
+  {"name": "farmconnect-students", "site": "business", "path": "/app/students", "width": 1300, "height": 700, "wait_for": "main table td a", "selector": "main"},
+  {"name": "farmconnect-student", "site": "business", "path": "/app/student", "width": 1100, "height": 1500, "wait_for": "h2:text-is('Student ID')", "selector": "main"},
   {"name": "test-data", "site": "platform", "path": "/platform/test-data/?business=test_butchery", "selector": "#content"}
 ]

@@ -99,6 +99,7 @@ TENANT_APPS = [
     "apps.reports",
     "apps.website",  # the business's public one-page website and its editor (task 2.9)
     "apps.events",  # catering and events: enquiries (task 3.1), quotes, deposits and the event calendar (step 3)
+    "apps.farmconnect",  # Nepal Student FarmConnect NZ: student accounts and verification (task F.1)
 ]
 
 INSTALLED_APPS = SHARED_APPS + [app for app in TENANT_APPS if app not in SHARED_APPS]
@@ -241,6 +242,8 @@ CELERY_TASK_ACKS_LATE = True
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 # Scheduled jobs (run by the `scheduler` service). See apps/health/tasks.py.
 CELERY_BEAT_SCHEDULE = {
+    # FarmConnect (task F.1): expired student IDs and reminders 30 days before, once a day
+    "farmconnect-expiry": {"task": "farmconnect.check_expiry", "schedule": 24 * 3600},
     "heartbeat": {"task": "health.heartbeat", "schedule": 5 * 60},
     "system-checks": {"task": "health.scheduled_checks", "schedule": env.int("SYSTEM_CHECK_EVERY_MINUTES", default=60) * 60},
     # Looks every 15 minutes for sites whose next backup (every 6 hours by default) or restore test is due.

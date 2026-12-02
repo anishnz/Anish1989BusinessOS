@@ -32,6 +32,8 @@ MODEL_MODULES = {
     "ai.airun": "ai",
     "events.enquirysettings": "events",  # task 3.1: see with Catering and events – View, change with – Edit
     "events.enquiry": "events",
+    "farmconnect.college": "farmconnect",  # task F.1: colleges and settings, change with FarmConnect – Edit
+    "farmconnect.farmconnectsettings": "farmconnect",
 }
 
 DJANGO_ACTIONS = {"view": "view", "add": "create", "change": "edit", "delete": "delete"}
