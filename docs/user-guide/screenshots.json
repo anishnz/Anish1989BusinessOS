@@ -42,5 +42,7 @@
   {"name": "farmconnect-rides", "site": "business", "path": "/app/rides", "width": 1100, "height": 1200, "wait_for": "main a:has-text('Te Puke')", "selector": "main"},
   {"name": "farmconnect-my-rides", "site": "business", "path": "/app/student/bookings", "width": 1100, "height": 1200, "wait_for": "main h1", "selector": "main"},
   {"name": "farmconnect-my-trips", "site": "business", "path": "/app/student/trips", "width": 1100, "height": 1500, "wait_for": "main h1", "selector": "main"},
+  {"name": "farmconnect-dashboard", "site": "business", "path": "/app/farmconnect", "width": 1280, "height": 2400, "wait_for": "main svg", "selector": "main"},
+  {"name": "farmconnect-my-dashboard", "site": "business", "path": "/app/student/dashboard", "width": 1100, "height": 2000, "wait_for": "main svg", "selector": "main"},
   {"name": "test-data", "site": "platform", "path": "/platform/test-data/?business=test_butchery", "selector": "#content"}
 ]

@@ -895,3 +895,64 @@ export interface StaffTrip extends Omit<TripCard, "my_booking" | "is_mine"> {
   bookings?: DriverBooking[];
   accepted_seats?: number;
 }
+
+/* FarmConnect dashboards (task F.8a): counts and sums only, never names or numbers that identify a person. */
+export type Counts<K extends string> = Partial<Record<K, number>>;
+
+export interface StaffDashboard {
+  as_of: string;
+  weeks: string[];
+  students: {
+    by_status: Counts<StudentStatus>;
+    joined_per_week: number[];
+    verified_per_week: number[];
+    ids_waiting: number;
+    ids_expiring_30_days: number;
+  };
+  drivers: {
+    by_status: Counts<DriverStatus>;
+    cars_by_status: Counts<VehicleStatus>;
+    licences_expiring_30_days: number;
+    cars_rego_or_wof_expiring_30_days: number;
+    can_offer_rides: number;
+  };
+  jobs: { open: number; applications_by_status: Counts<ApplicationStatus>; applications_per_week: number[] };
+  rides: {
+    trips_per_week: { published: number[]; completed: number[]; cancelled: number[] };
+    seats_offered_per_week: number[];
+    seats_booked_per_week: number[];
+    fill_rate_percent: number | null;
+    bookings_by_status: Counts<BookingStatus>;
+    no_shows: number;
+    late_cancels: number;
+    top_routes: { from: string; to: string; trips: number }[];
+    payments: Counts<PaymentStatus>;
+  };
+  hours: { scheduled_per_week: string[]; actual_per_week: string[] };
+}
+
+export interface MyDashboard {
+  as_of: string;
+  weeks: string[];
+  student: {
+    status: StudentStatus;
+    desired_weekly_hours: string | null;
+    available_hours_per_week: string;
+    hours: { scheduled_per_week: string[]; actual_per_week: string[] };
+    applications_by_status: Counts<ApplicationStatus>;
+    rides: { upcoming: number; completed: number; no_shows: number; late_cancels: number; waiting: number };
+  };
+  driver: null | {
+    status: DriverStatus;
+    can_publish_trips: boolean;
+    trips: { upcoming: number; completed: number; cancelled: number };
+    trips_per_week: number[];
+    seats_offered_total: number;
+    seats_filled_total: number;
+    passengers_carried: number;
+    fill_rate_percent: number | null;
+    payments: { paid: number; not_paid: number };
+    shares_paid_total: string;
+    next_expiry: { what: "licence" | "rego" | "wof"; date: string; days: number } | null;
+  };
+}

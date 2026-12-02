@@ -81,6 +81,9 @@ SELF_ROUTES = {r for r in [
     "api/farmconnect/me/trips/<uuid:pk>/complete/", "api/farmconnect/me/trip-bookings/<uuid:pk>/decision/",
     "api/farmconnect/me/trip-bookings/<uuid:pk>/cancel/", "api/farmconnect/me/trip-bookings/<uuid:pk>/attendance/",
     "api/farmconnect/me/trip-bookings/<uuid:pk>/payment/",
+    # Task F.8a: a student's own dashboard (counts of their own data; 403 without a student account,
+    # test_farmconnect_dashboard.py). The staff dashboard (staff/dashboard/) is module-permission checked.
+    "api/farmconnect/me/dashboard/",
     # The region names (a list of place names): a student or FarmConnect staff only, 403 for anyone else (test_farmconnect_availability.py)
     "api/farmconnect/regions/", "account/mfa/setup/", "account/mfa/verify/", "account/mfa/",
     # The user guide: every signed-in person may read it (no business data; login still needed, see test_guide.py).

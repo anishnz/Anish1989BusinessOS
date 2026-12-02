@@ -110,6 +110,7 @@ export default function StudentHome() {
       <div className="card">
         <h2 style={{ marginTop: 0 }}>Work</h2>
         <p style={{ margin: 0 }} className="row">
+          <Link to="/student/dashboard" className="button">My dashboard</Link>
           <Link to="/student/availability" className="button">My availability</Link>
           <Link to="/student/hours" className="button">My hours</Link>
           <Link to="/jobs" className="button">Farm jobs</Link>

@@ -724,3 +724,109 @@ export function tripSearchQuery(f: { from?: string; to?: string; date?: string; 
   const s = q.toString();
   return s ? `?${s}` : "";
 }
+
+/* ---------- Dashboards (task F.8a) ---------- */
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "2026-09-14" (a week start from the server, already NZ time) -> "14 Sep". No time-zone shifting. */
+export function weekLabel(isoDate: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate);
+  if (!m) return isoDate;
+  const month = Number(m[2]);
+  if (month < 1 || month > 12) return isoDate;
+  return `${Number(m[3])} ${MONTHS[month - 1]}`;
+}
+
+/** 75 -> "75%", null -> "–" (nothing to measure yet). */
+export function percentText(value: number | null | undefined): string {
+  if (value === null || value === undefined || Number.isNaN(Number(value))) return "–";
+  return `${Math.round(Number(value))}%`;
+}
+
+/** Always two decimals: "NZ$120.00". */
+export function moneyExact(value: string | number): string {
+  const n = Number(value);
+  return `NZ$${(Number.isFinite(n) ? n : 0).toFixed(2)}`;
+}
+
+/** A round top for a chart scale: 0 -> 1, 7 -> 8, 13 -> 15, 230 -> 250. Never below the data. */
+export function niceMax(max: number): number {
+  if (!Number.isFinite(max) || max <= 0) return 1;
+  const pow = Math.pow(10, Math.floor(Math.log10(max)));
+  for (const m of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) {
+    const top = m * pow;
+    if (top >= max) return top;
+  }
+  return 10 * pow;
+}
+
+/**
+ * Ticks from 0 to a round top with a round step: niceTicks(7) -> [0, 2, 4, 6, 8], niceTicks(25) -> [0, 5, ... 25].
+ * With `integer` (counts) the step is a whole number: niceTicks(3, { integer: true }) -> [0, 1, 2, 3].
+ */
+export function niceTicks(max: number, opts: { integer?: boolean; count?: number } = {}): number[] {
+  const integer = !!opts.integer;
+  const top = integer ? Math.max(1, niceMax(Math.ceil(Math.max(0, max)))) : niceMax(max);
+  const roundStep = (step: number) => {
+    const pow = Math.pow(10, Math.floor(Math.log10(step)));
+    return [1, 2, 2.5, 5, 10].some((m) => Math.abs(step - m * pow) < 1e-9 * pow);
+  };
+  const tries = opts.count ? [opts.count] : [4, 5, 3, 2, 1];
+  let count = tries[0];
+  for (const c of tries) {
+    const step = top / c;
+    if (integer && !Number.isInteger(step)) continue;
+    if (roundStep(step)) { count = c; break; }
+  }
+  if (integer && !Number.isInteger(top / count)) count = top; // last resort for counts: a tick per whole number
+  const step = top / count;
+  return Array.from({ length: count + 1 }, (_, i) => Math.round(step * i * 100) / 100);
+}
+
+/** Show every n-th x label so labels never overlap: about 44 px per label. */
+export function labelEvery(points: number, widthPx: number, minPx = 44): number {
+  if (points <= 0) return 1;
+  const fit = Math.max(1, Math.floor(widthPx / minPx));
+  return Math.max(1, Math.ceil(points / fit));
+}
+
+/** Numbers from the server may be decimal strings ("12.50"). */
+export function toNumbers(values: (string | number)[]): number[] {
+  return values.map((v) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : 0;
+  });
+}
+
+export function sumCounts(counts: Partial<Record<string, number>>): number {
+  return Object.values(counts).reduce<number>((a, b) => a + (b ?? 0), 0);
+}
+
+/** Turn a counts object into bars in a fixed order with friendly labels; zero rows are kept so the shape is stable. */
+export function countBars<K extends string>(counts: Partial<Record<K, number>>, labels: Record<K, string>): { key: K; label: string; value: number }[] {
+  return (Object.keys(labels) as K[]).map((key) => ({ key, label: labels[key], value: counts[key] ?? 0 }));
+}
+
+export const STUDENT_STATUS_LABELS: Record<StudentStatus, string> = {
+  pending_email: "Email not checked",
+  pending_documents: "Waiting for a student ID",
+  under_review: "Being checked",
+  approved: "Verified",
+  rejected: "Not eligible",
+  suspended: "Suspended",
+  expired: "Expired",
+  closed: "Closed",
+};
+
+const EXPIRY_NAMES = { licence: "Licence", rego: "Registration (rego)", wof: "WoF" } as const;
+
+/** "WoF runs out on 23 Dec 2026 (in 20 days)", "Licence ran out 3 days ago". */
+export function nextExpiryText(next: { what: "licence" | "rego" | "wof"; date: string; days: number }): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(next.date);
+  const when = m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : next.date;
+  const name = EXPIRY_NAMES[next.what];
+  if (next.days < 0) return `${name} ran out on ${when} (${-next.days} day${next.days === -1 ? "" : "s"} ago)`;
+  if (next.days === 0) return `${name} runs out today (${when})`;
+  return `${name} runs out on ${when} (in ${next.days} day${next.days === 1 ? "" : "s"})`;
+}

@@ -715,3 +715,10 @@ Industries: `butchery`, `restaurant`, `fast_food`, `catering`, `events`, `retail
 - Staff app: `pages/Rides.tsx`, `RideDetail.tsx`, `MyRides.tsx`, `MyTrips.tsx`, `MyTripDetail.tsx`, `Trips.tsx`, `TripDetail.tsx`, `components/TripForm.tsx`; NZ time helpers in `farmconnect.ts` (`nzLocalToIso`, `isoToNzLocal`, daylight-saving safe); drawn pictures in `components/illustrations.tsx`.
 - Tests: `tests/test_farmconnect_trips.py`.
 - `showcase/`: a static page with the walkthrough video for Vercel (root directory `showcase`, no build step).
+
+## FarmConnect: dashboards (task F.8a)
+
+- `apps/farmconnect/dashboard.py`: aggregate queries bucketed into Monday-starting weeks in Pacific/Auckland (`MIN_WEEKS`/`MAX_WEEKS` 4–26, `SOON_DAYS` 30); counts and sums only. Views `StaffDashboard` (`GET staff/dashboard/?weeks=`, FarmConnect – View; 400 for a bad `weeks`) and `MyDashboard` (`GET me/dashboard/`, the student's own numbers; `driver` is null for non-drivers). Query count stays flat as data grows (tested with `django_assert_max_num_queries`).
+- Staff app: `pages/FarmDashboard.tsx` (`/farmconnect`), `pages/MyDashboard.tsx` (`/student/dashboard`), inline-SVG charts in `components/charts.tsx` (columns, lines, bar lists, tiles, "Show as a table"), colours `--viz-1..3` in `styles.css`.
+- Test data: `HISTORY_TRIPS`, `HISTORY_HOURS` and `_history()` in `apps/demo` spread 10 weeks of history.
+- Tests: `tests/test_farmconnect_dashboard.py`.

@@ -71,6 +71,9 @@ urlpatterns = [
     path("staff/trips/", api.StaffTrips.as_view(), name="fc_staff_trips"),
     path("staff/trips/<uuid:pk>/", api.StaffTrip.as_view(), name="fc_staff_trip"),
     path("staff/trips/<uuid:pk>/cancel/", api.StaffCancelTrip.as_view(), name="fc_staff_trip_cancel"),
+    # Task F.8a
+    path("staff/dashboard/", api.StaffDashboard.as_view(), name="fc_staff_dashboard"),
+    path("me/dashboard/", api.MyDashboard.as_view(), name="fc_my_dashboard"),
     path("students/", api.Students.as_view(), name="fc_students"),
     path("students/<uuid:pk>/", api.Student.as_view(), name="fc_student"),
     path("students/<uuid:pk>/account/", api.StudentAccount.as_view(), name="fc_student_account"),

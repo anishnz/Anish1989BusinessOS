@@ -547,3 +547,135 @@ describe("FarmConnect rides (F.5)", () => {
     expect(tripTone("cancelled")).toBe("");
   });
 });
+
+/* ---------- Dashboards (task F.8a) ---------- */
+import { render, screen, fireEvent } from "@testing-library/react";
+import { createElement } from "react";
+import { MemoryRouter } from "react-router-dom";
+
+import { BarList, ColumnChart, LineChart } from "../components/charts";
+import {
+  countBars, labelEvery, moneyExact, nextExpiryText, niceMax, niceTicks, percentText, STUDENT_STATUS_LABELS, sumCounts, toNumbers, weekLabel,
+} from "../farmconnect";
+
+describe("FarmConnect dashboard helpers", () => {
+  it("labels weeks in NZ style without shifting the day", () => {
+    expect(weekLabel("2026-09-14")).toBe("14 Sep");
+    expect(weekLabel("2026-01-05")).toBe("5 Jan");
+    expect(weekLabel("2026-12-28")).toBe("28 Dec");
+    expect(weekLabel("not a date")).toBe("not a date");
+    expect(weekLabel("2026-13-01")).toBe("2026-13-01");
+  });
+
+  it("formats percent and money", () => {
+    expect(percentText(null)).toBe("–");
+    expect(percentText(undefined)).toBe("–");
+    expect(percentText(0)).toBe("0%");
+    expect(percentText(66.6)).toBe("67%");
+    expect(moneyExact("120")).toBe("NZ$120.00");
+    expect(moneyExact(25.5)).toBe("NZ$25.50");
+    expect(moneyExact("oops")).toBe("NZ$0.00");
+  });
+
+  it("picks round chart tops that are never below the data", () => {
+    expect(niceMax(0)).toBe(1);
+    expect(niceMax(-3)).toBe(1);
+    expect(niceMax(1)).toBe(1);
+    expect(niceMax(7)).toBe(8);
+    expect(niceMax(13)).toBe(15);
+    expect(niceMax(21)).toBe(25);
+    expect(niceMax(230)).toBe(250);
+    expect(niceMax(1000)).toBe(1000);
+    expect(niceMax(1001)).toBe(1500);
+    for (const m of [0.3, 3, 9.9, 44, 97, 101, 999]) expect(niceMax(m)).toBeGreaterThanOrEqual(m);
+    expect(niceTicks(7)).toEqual([0, 2, 4, 6, 8]);
+    expect(niceTicks(25)).toEqual([0, 5, 10, 15, 20, 25]);
+    expect(niceTicks(22)).toEqual([0, 5, 10, 15, 20, 25]);
+    expect(niceTicks(52)).toEqual([0, 20, 40, 60]);
+    expect(niceTicks(0)).toEqual([0, 0.25, 0.5, 0.75, 1]);
+    expect(niceTicks(100, { count: 2 })).toEqual([0, 50, 100]);
+    // counts never get half steps
+    expect(niceTicks(3, { integer: true })).toEqual([0, 1, 2, 3]);
+    expect(niceTicks(2, { integer: true })).toEqual([0, 1, 2]);
+    expect(niceTicks(0, { integer: true })).toEqual([0, 1]);
+    expect(niceTicks(1.5, { integer: true })).toEqual([0, 1, 2]);
+    expect(niceTicks(9, { integer: true })).toEqual([0, 2, 4, 6, 8, 10]);
+    expect(niceTicks(13, { integer: true })).toEqual([0, 5, 10, 15]);
+    for (const m of [1, 2, 3, 4, 5, 6, 7, 9, 11, 13, 17, 23, 31]) {
+      const t = niceTicks(m, { integer: true });
+      expect(t.every(Number.isInteger)).toBe(true);
+      expect(t[t.length - 1]).toBeGreaterThanOrEqual(m);
+      expect(t.length).toBeLessThanOrEqual(7);
+    }
+  });
+
+  it("thins x labels so they never overlap", () => {
+    expect(labelEvery(12, 600)).toBe(1);
+    expect(labelEvery(26, 300)).toBe(5);
+    expect(labelEvery(12, 300)).toBe(2);
+    expect(labelEvery(0, 300)).toBe(1);
+    expect(labelEvery(4, 10)).toBe(4);
+  });
+
+  it("turns counts into bars in a fixed order and adds them up", () => {
+    expect(toNumbers(["12.50", 3, "x"])).toEqual([12.5, 3, 0]);
+    expect(sumCounts({ approved: 3, rejected: 2 })).toBe(5);
+    expect(sumCounts({})).toBe(0);
+    const bars = countBars({ approved: 4, pending_email: 1 }, STUDENT_STATUS_LABELS);
+    expect(bars[0]).toEqual({ key: "pending_email", label: "Email not checked", value: 1 });
+    expect(bars.find((b) => b.key === "approved")?.value).toBe(4);
+    expect(bars.find((b) => b.key === "closed")?.value).toBe(0);
+    expect(bars).toHaveLength(8);
+  });
+
+  it("says when a licence, rego or WoF runs out", () => {
+    expect(nextExpiryText({ what: "wof", date: "2026-12-23", days: 20 })).toBe("WoF runs out on 23 Dec 2026 (in 20 days)");
+    expect(nextExpiryText({ what: "licence", date: "2026-12-04", days: 1 })).toBe("Licence runs out on 4 Dec 2026 (in 1 day)");
+    expect(nextExpiryText({ what: "rego", date: "2026-12-03", days: 0 })).toBe("Registration (rego) runs out today (3 Dec 2026)");
+    expect(nextExpiryText({ what: "wof", date: "2026-11-30", days: -3 })).toBe("WoF ran out on 30 Nov 2026 (3 days ago)");
+    expect(nextExpiryText({ what: "wof", date: "2026-12-02", days: -1 })).toBe("WoF ran out on 2 Dec 2026 (1 day ago)");
+  });
+});
+
+describe("Dashboard charts", () => {
+  const wrap = (el: ReturnType<typeof createElement>) => render(createElement(MemoryRouter, null, el));
+
+  it("draws columns with a legend, a tooltip on focus and a table", () => {
+    const { container } = wrap(createElement(ColumnChart, {
+      title: "Joined", desc: "test", labels: ["7 Sep", "14 Sep"],
+      series: [{ name: "Joined", values: [2, 5], slot: 1 }, { name: "Verified", values: [1, 0], slot: 2 }],
+    }));
+    expect(container.querySelector("svg title")?.textContent).toBe("Joined");
+    expect(screen.getAllByText("Verified").length).toBeGreaterThan(0); // legend (+ table header)
+    expect(container.querySelectorAll("path").length).toBe(3); // the zero bar is not drawn
+    const hits = container.querySelectorAll("rect.hit");
+    expect(hits).toHaveLength(2);
+    fireEvent.focus(hits[1]);
+    expect(screen.getByRole("status").textContent).toContain("14 Sep");
+    expect(screen.getByRole("status").textContent).toContain("Joined: 5");
+    expect(screen.getByText("Show as a table")).toBeTruthy();
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
+  });
+
+  it("stacks columns without drawing empty segments and labels the weeks", () => {
+    const { container } = wrap(createElement(ColumnChart, {
+      stacked: true, title: "Rides", desc: "test", labels: ["7 Sep", "14 Sep", "21 Sep"],
+      series: [{ name: "Completed", values: [2, 0, 1], slot: 1 }, { name: "Cancelled", values: [0, 1, 1], slot: 2 }],
+    }));
+    expect(container.querySelectorAll("path")).toHaveLength(4);
+    const xLabels = [...container.querySelectorAll("svg text")].map((t) => t.textContent);
+    expect(xLabels).toEqual(expect.arrayContaining(["7 Sep", "14 Sep", "21 Sep"]));
+  });
+
+  it("says when there is nothing to show", () => {
+    wrap(createElement(LineChart, { title: "Hours", desc: "d", labels: ["7 Sep"], series: [{ name: "Actual", values: [0], slot: 1 }] }));
+    expect(screen.getByText("Nothing in these weeks yet.")).toBeTruthy();
+  });
+
+  it("prints every bar's value and hides empty rows when asked", () => {
+    wrap(createElement(BarList, { title: "Status", hideZero: true, items: [{ label: "Verified", value: 4 }, { label: "Closed", value: 0 }] }));
+    expect(screen.getByText("Verified")).toBeTruthy();
+    expect(screen.getByText("4")).toBeTruthy();
+    expect(screen.queryByText("Closed")).toBeNull();
+  });
+});

@@ -240,3 +240,19 @@ TICKETS = [
     ("Please add Nepali language to receipts", "Many customers ask for Nepali text on the receipt.", "request", "low", "new"),
 ]
 TICKET_ANSWER = "Thank you, we are looking at it. We will update you today."
+
+# Task F.8a: history for the FarmConnect dashboards. Completed rides on past Saturdays (6 am NZ time), by the two
+# approved drivers (student numbers 0 and 9), on routes that the F.5 test rides do not use.
+# (driver, from, to, weeks ago, seats, share per seat or None = free,
+#  bookings [(passenger, seats, "completed" | "no_show", "paid" | "not_paid" | None for a free ride)])
+HISTORY_TRIPS = [
+    (0, "Auckland", "Katikati", 8, 3, "20", [(1, 1, "completed", "paid"), (10, 1, "completed", "paid")]),
+    (9, "Auckland", "Tauranga", 7, 4, None, [(11, 1, "completed", None), (12, 2, "completed", None)]),
+    (0, "Auckland", "Matamata", 6, 3, "25", [(1, 1, "completed", "paid"), (13, 1, "no_show", "not_paid")]),
+    (9, "Auckland", "Matamata", 5, 4, "15", [(10, 1, "completed", "paid"), (14, 1, "completed", "not_paid"), (11, 1, "completed", "paid")]),
+    (0, "Auckland", "Katikati", 4, 3, None, [(12, 1, "completed", None)]),
+    (9, "Auckland", "Tauranga", 3, 4, "20", [(13, 2, "completed", "paid"), (1, 1, "completed", "paid")]),
+    (0, "Auckland", "Matamata", 2, 3, "25", [(10, 1, "completed", "paid"), (11, 1, "no_show", "not_paid"), (14, 1, "completed", "paid")]),
+]
+# Weeks of older hours (4 to 6 weeks ago) for the first two students: (weekday, scheduled, actual)
+HISTORY_HOURS = [(0, "8", "8"), (2, "8", "7.5"), (4, "6", "6")]

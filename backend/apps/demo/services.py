@@ -623,6 +623,7 @@ def _farmconnect(users: dict, pw: str) -> None:
         _farms_and_jobs(users, today)
         _drivers(checker, today, picture)
         _trips(today)
+        _history(today)
 
 
 def _farms_and_jobs(users: dict, today) -> None:
@@ -732,6 +733,61 @@ def _trips(today) -> None:
             for booking, what in made:
                 if what == "no_show":
                     tp.set_attendance(booking, Booking.Status.NO_SHOW, actor=driver.user)
+
+
+def _history(today) -> None:
+    """
+    Task F.8a: spread the made-up history over past weeks so the dashboards have something to show: students joined
+    over the last 10 weeks (verified 2 days later), applications over the last 8 weeks, older hours for the first two
+    students, and completed rides on past Saturdays. Rows are written directly (they are in the past, which the
+    normal rules do not allow) and nothing is emailed.
+    """
+    from datetime import datetime, time
+    from decimal import Decimal
+
+    from apps.farmconnect.availability import week_start
+    from apps.farmconnect.models import Booking, JobApplication, Region, StudentProfile, Trip, Vehicle, WorkHoursRecord
+
+    now = timezone.now()
+    last = len(data.STUDENTS) + len(data.MORE_STUDENTS) - 1
+    for n in range(last + 1):
+        profile = _student(n)
+        joined = now - timedelta(weeks=10 - round(n * 10 / last), days=3)
+        changes = {"created_at": joined}
+        if profile.email_verified_at:
+            changes["email_verified_at"] = joined + timedelta(hours=1)
+        if profile.verified_at:
+            changes["verified_at"] = joined + timedelta(days=2)
+        StudentProfile.objects.filter(pk=profile.pk).update(**changes)
+    applications = list(JobApplication.objects.order_by("applied_at", "pk"))
+    for i, application in enumerate(applications):
+        JobApplication.objects.filter(pk=application.pk).update(applied_at=now - timedelta(weeks=len(applications) - 1 - i, hours=2))
+    monday = week_start(today)
+    for n in (0, 1):
+        profile = _student(n)
+        for weeks_ago in (4, 5, 6):
+            for weekday, scheduled, actual in data.HISTORY_HOURS:
+                WorkHoursRecord.objects.create(student=profile, date=monday - timedelta(weeks=weeks_ago) + timedelta(days=weekday),
+                                               scheduled_hours=Decimal(scheduled), actual_hours=Decimal(actual),
+                                               note="Made-up hours for the dashboard.")
+    for driver_n, origin, destination, weeks_ago, seats, share, bookings in data.HISTORY_TRIPS:
+        driver = _student(driver_n).driver
+        vehicle = Vehicle.objects.filter(driver=driver, status=Vehicle.Status.APPROVED).first()
+        leaves = timezone.make_aware(datetime.combine(monday - timedelta(weeks=weeks_ago) + timedelta(days=5), time(6)))
+        price = Decimal(share) if share else None
+        trip = Trip.objects.create(
+            driver=driver, vehicle=vehicle, origin=Region.objects.get(name=origin), destination=Region.objects.get(name=destination),
+            pickup="Made-up pickup: outside the library", dropoff="Made-up drop-off: the farm gate", departs_at=leaves,
+            seats_offered=seats, share_per_seat=price, notes="Made-up past ride for the dashboard.", status=Trip.Status.COMPLETED,
+            published_at=leaves - timedelta(days=4), completed_at=leaves + timedelta(hours=10))
+        for i, (passenger_n, count, status, paid) in enumerate(bookings):
+            payment = Booking.Payment.NOT_NEEDED if price is None else Booking.Payment(paid)
+            Booking.objects.create(
+                trip=trip, passenger=_student(passenger_n), seats=count, status=status, share_per_seat=price,
+                total=price * count if price is not None else None, payment_status=payment,
+                payment_method=(Booking.Method.CASH if i % 2 else Booking.Method.BANK_TRANSFER) if payment == Booking.Payment.PAID else "",
+                payment_marked_at=leaves + timedelta(hours=10) if payment == Booking.Payment.PAID else None,
+                decided_at=leaves - timedelta(days=2), completed_at=leaves + timedelta(hours=10))
 
 
 def _students(college, checker, today, picture: bytes, pw: str) -> None:

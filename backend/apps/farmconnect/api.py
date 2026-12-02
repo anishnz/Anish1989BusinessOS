@@ -1492,3 +1492,26 @@ class StaffCancelTrip(_Staff):
         trip = get_object_or_404(Trip, pk=pk)
         _, stop = _ride_errors(tp.cancel_trip, trip, request.data.get("reason"), by=Booking.By.STAFF, actor=request.user)
         return stop or Response(staff_trip(Trip.objects.select_related(*TRIP_ROWS).get(pk=pk), bookings=True))
+
+
+# ---------------------------------------------------------------------------
+# Task F.8a: dashboards (counts only; no names, phone numbers, licence numbers or plates)
+# ---------------------------------------------------------------------------
+from . import dashboard as dash  # noqa: E402
+
+
+class StaffDashboard(_Staff):
+    def get(self, request):
+        try:
+            weeks = dash.parse_weeks(request.query_params.get("weeks"))
+        except ValueError:
+            return Response({"detail": f"Weeks must be a number from {dash.MIN_WEEKS} to {dash.MAX_WEEKS}."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        return Response(dash.staff_dashboard(weeks))
+
+
+class MyDashboard(_JobStudent):
+    def get(self, request):
+        if (stop := self.gate()):
+            return stop
+        return Response(dash.my_dashboard(self.profile))

@@ -329,7 +329,8 @@ def test_farmconnect_test_business(demo_password, settings, tmp_path, monkeypatc
         first_two = {student(0).pk, student(1).pk}
         assert set(AvailabilityException.objects.values_list("student", flat=True)) == first_two
         assert set(WorkHoursRecord.objects.values_list("student", flat=True)) == first_two
-        assert WorkHoursRecord.objects.count() == 21 and WorkHoursRecord.objects.filter(flagged=True).count() == 2  # one each
+        # 21 recent entries, plus 3 days a week 4 to 6 weeks ago for each of the two (task F.8a)
+        assert WorkHoursRecord.objects.count() == 21 + 18 and WorkHoursRecord.objects.filter(flagged=True).count() == 2  # one each
         assert not WorkHoursRecord.objects.filter(actual_hours__isnull=True).exists()
         assert StudentProfile.objects.filter(status="approved", desired_weekly_hours__isnull=False, preferred_region__isnull=False).count() == 8
         # Task F.3: a trip-only region, routes, farms, jobs and applications in several steps
@@ -379,8 +380,8 @@ def test_farmconnect_test_business(demo_password, settings, tmp_path, monkeypatc
         def seats(trip):
             return sorted((b.passenger.user.email.split("@")[0], b.seats, b.status, b.payment_status) for b in trip.bookings.all())
 
-        assert Trip.objects.count() == 6 and sorted(Trip.objects.values_list("status", flat=True)) == [
-            "cancelled", "completed", "published", "published", "published", "published"]
+        assert Trip.objects.count() == 6 + 7 and sorted(Trip.objects.values_list("status", flat=True)) == [
+            "cancelled"] + ["completed"] * 8 + ["published"] * 4  # 7 history rides for the dashboards (task F.8a)
         full = Trip.objects.get(driver__student=student(0), destination__name="Te Puke", origin__name="Auckland")
         assert full.status == "published" and full.share_per_seat == Decimal("25") and full.job is not None and tp.seats_left(full) == 0
         assert seats(full) == [("student10", 1, "accepted", "not_paid"), ("student2", 2, "accepted", "not_paid")]
@@ -407,6 +408,24 @@ def test_farmconnect_test_business(demo_password, settings, tmp_path, monkeypatc
         assert Booking.objects.get(trip=past, payment_status="paid").payment_method == "bank_transfer"
         assert Trip.objects.exclude(job=None).count() == 3
         assert not Booking.objects.filter(passenger__status__in=["under_review", "suspended", "pending_email"]).exists()
+        # Task F.8a: history spread over past weeks, so the dashboards have shape
+        from apps.farmconnect import dashboard as dash
+        from apps.farmconnect.availability import week_start
+
+        history = Trip.objects.filter(notes="Made-up past ride for the dashboard.")
+        assert history.count() == len(data.HISTORY_TRIPS) and not history.filter(origin__name="Tauranga").exists()
+        assert all(timezone.localtime(t.departs_at).weekday() == 5 and t.departs_at < timezone.now() for t in history)
+        assert len({week_start(timezone.localtime(t.departs_at).date()) for t in history}) == 7
+        assert Booking.objects.filter(trip__in=history).count() == 15
+        assert not Booking.objects.filter(trip__in=history, trip__share_per_seat=None).exclude(payment_status="not_needed").exists()
+        joined = [timezone.localtime(p.created_at).date() for p in StudentProfile.objects.all()]
+        assert len({week_start(d) for d in joined}) >= 9 and max(joined) <= timezone.localdate()
+        assert all(p.verified_at > p.created_at for p in StudentProfile.objects.exclude(verified_at=None))
+        assert len({week_start(timezone.localtime(a.applied_at).date()) for a in JobApplication.objects.all()}) == 8
+        staff = dash.staff_dashboard(12)
+        assert sum(staff["students"]["joined_per_week"]) == 15 and sum(staff["rides"]["trips_per_week"]["completed"]) == 8
+        assert staff["rides"]["fill_rate_percent"] is not None and staff["drivers"]["can_offer_rides"] == 2
+        assert sum(1 for v in staff["hours"]["actual_per_week"] if v != "0.00") == 6
     folder = tmp_path / "media" / "test_farmconnect" / "farmconnect"
     assert len(list(folder.iterdir())) == 16  # one test picture each for the 13 who uploaded a student ID, and three licence photos
     services.remove(actor_email="boss@platform.test")

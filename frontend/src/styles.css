@@ -237,3 +237,57 @@ button.small { padding: 4px 10px; font-size: .85rem; }
 }
 .top button, .top .button { white-space: nowrap; }
 @media (min-width: 900px) { .fc-hero { grid-template-columns: minmax(0, 1fr) 320px; } }
+
+/* Charts (task F.8a). Categorical slots validated with the dataviz checker: light on #ffffff, dark on #1c1c1b (all-pairs, 3 slots).
+   Light slots 2 and 3 sit under 3:1 contrast, so every chart has a legend, direct labels where they fit, and "Show as a table". */
+:root {
+  --viz-1: #257de0; --viz-2: #f47230; --viz-3: #00b894;
+  --viz-grid: #ebeae6; --viz-axis: #c9c8c2; --viz-bar: #257de0;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --viz-1: #338ced; --viz-2: #e76624; --viz-3: #00a888; --viz-grid: #2a2a27; --viz-axis: #4a4a45; --viz-bar: #338ced; }
+}
+:root[data-theme="dark"] { --viz-1: #338ced; --viz-2: #e76624; --viz-3: #00a888; --viz-grid: #2a2a27; --viz-axis: #4a4a45; --viz-bar: #338ced; }
+
+.viz { position: relative; min-width: 0; }
+.viz svg { display: block; width: 100%; height: auto; overflow: visible; }
+.viz .grid-line { stroke: var(--viz-grid); stroke-width: 1; }
+.viz .base-line { stroke: var(--viz-axis); stroke-width: 1; }
+.viz text { fill: var(--ink-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+.viz text.direct { fill: var(--ink); font-size: 11px; font-weight: 600; }
+.viz .hit { fill: transparent; cursor: default; outline: none; }
+.viz path, .viz polyline, .viz circle, .viz text, .viz .crosshair { pointer-events: none; }
+.viz .hit:focus-visible { fill: var(--surface-2); opacity: .6; }
+.viz .crosshair { stroke: var(--viz-axis); stroke-width: 1; stroke-dasharray: 3 3; }
+.viz-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 8px; padding: 0; list-style: none; font-size: .85rem; color: var(--ink-2); }
+.viz-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.viz-swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; flex: none; }
+.viz-swatch.line { height: 3px; border-radius: 2px; width: 16px; }
+.viz-tip { position: absolute; top: 4px; transform: translateX(-50%); background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .12); padding: 6px 10px; font-size: .82rem; pointer-events: none; white-space: nowrap; z-index: 2; color: var(--ink); }
+.viz-tip .row-v { display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.viz-table { margin-top: 6px; }
+.viz-table summary { cursor: pointer; }
+.viz-table table { margin-top: 6px; }
+.hbars { display: grid; gap: 8px; }
+.hbar { display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr) 3.2rem; align-items: center; gap: 10px; font-size: .9rem; }
+.hbar .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbar .track { height: 12px; background: var(--surface-2); border-radius: 0 4px 4px 0; overflow: hidden; }
+.hbar .fill { height: 100%; background: var(--viz-bar); border-radius: 0 4px 4px 0; min-width: 0; }
+.hbar .v { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+@media (max-width: 520px) { .hbar { grid-template-columns: minmax(0, 8rem) minmax(0, 1fr) 2.6rem; } }
+.dash-grid { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dash-grid > .wide { grid-column: 1 / -1; }
+@media (max-width: 900px) { .dash-grid { grid-template-columns: minmax(0, 1fr); } }
+.stat .value { font-size: 1.8rem; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.stat .label { color: var(--ink-2); }
+a.stat { color: inherit; text-decoration: none; }
+a.stat:hover, a.stat:focus-visible { border-color: var(--accent); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 99px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; background: transparent; padding: 6px 14px; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.attention { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.attention li { display: flex; gap: 10px; align-items: baseline; }
+.attention .count { font-weight: 650; font-variant-numeric: tabular-nums; min-width: 2.2rem; text-align: right; }
+.tiles.compact { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+@media (max-width: 400px) { .tiles.compact { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tiles.compact .stat .value { font-size: 1.45rem; } }

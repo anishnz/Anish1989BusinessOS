@@ -15,3 +15,13 @@ describe("menu", () => {
     expect(homePath([])).toBe("/nothing");
   });
 });
+
+describe("FarmConnect dashboards in the menu (task F.8a)", () => {
+  it("lands students on My dashboard and FarmConnect staff on the FarmConnect dashboard", () => {
+    expect(homePath(["farmconnect.student"])).toBe("/student"); // My account works for every student, even before the email check
+    expect(homePath(["farmconnect.student", "farmconnect.driver"])).toBe("/student");
+    expect(homePath(["farmconnect.view", "farmconnect.approve"])).toBe("/farmconnect");
+    expect(visibleNav(["farmconnect.view"]).map((n) => n.to)).toContain("/farmconnect");
+    expect(visibleNav(["farmconnect.student"]).map((n) => n.to)).not.toContain("/farmconnect");
+  });
+});

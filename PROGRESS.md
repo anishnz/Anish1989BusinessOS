@@ -350,7 +350,12 @@ Requirements: [FarmConnect handover](docs/reference/08-farmconnect-handover.md).
   - 59 of 59 deliberate breaks caught on the server and 18 of 18 in the staff app; a 25-step browser test passed
 - [ ] F.6 Ratings, reports and moderation (later; decisions D-208 to D-211 are already agreed)
 - [ ] F.7 Announcements, WhatsApp/Telegram group links with consent, notifications
-- [ ] F.8 Admin dashboard, reports and CSV export
+- [x] F.8a Dashboards (done 3 Dec 2026): staff **FarmConnect dashboard** (students, drivers and cars, jobs, rides and seats, hours, busiest routes, needs attention; 4/12/26 weeks) and personal **My dashboard** for students, with a Driving section for drivers
+  - Decisions D-212 and D-213: numbers only (no names, phones, plates or licence numbers); weeks start Monday in NZ time; charts drawn in the app, light and dark, phone width, "Show as a table"
+  - Test data now has 10 weeks of history (joins, verifications, applications, hours, 7 more finished rides)
+  - User guide: new chapter 31 (2 pictures)
+  - 1621 tests pass in the full suite (18 new dashboard tests); 77 staff app tests (11 new); 28 of 31 server breaks caught (3 could never change the result and were removed) and 22 of 23 in the staff app (the survivor changes nothing); browser check of both dashboards, privacy and phone layout passed
+- [ ] F.8 Admin reports and CSV export
 
 ## Step 4: Learning and jobs flow
 
