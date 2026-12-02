@@ -73,6 +73,14 @@ SELF_ROUTES = {r for r in [
     # Staff driver routes (staff/drivers/..., staff/vehicles/...) are module-permission checked and are not listed here.
     "api/farmconnect/me/driver/", "api/farmconnect/me/driver/licence/", "api/farmconnect/me/vehicles/",
     "api/farmconnect/me/vehicles/<uuid:pk>/", "api/farmconnect/me/vehicles/<uuid:pk>/retire/",
+    # Task F.5: rides and seats; a student account is needed (403 without one), and drivers' routes also need a driver
+    # profile (test_farmconnect_trips.py). Staff routes (staff/trips/...) are module-permission checked.
+    "api/farmconnect/trips/", "api/farmconnect/trips/<uuid:pk>/", "api/farmconnect/trips/<uuid:pk>/bookings/",
+    "api/farmconnect/me/bookings/", "api/farmconnect/me/bookings/<uuid:pk>/cancel/", "api/farmconnect/me/bookings/<uuid:pk>/payment/",
+    "api/farmconnect/me/trips/", "api/farmconnect/me/trips/<uuid:pk>/", "api/farmconnect/me/trips/<uuid:pk>/cancel/",
+    "api/farmconnect/me/trips/<uuid:pk>/complete/", "api/farmconnect/me/trip-bookings/<uuid:pk>/decision/",
+    "api/farmconnect/me/trip-bookings/<uuid:pk>/cancel/", "api/farmconnect/me/trip-bookings/<uuid:pk>/attendance/",
+    "api/farmconnect/me/trip-bookings/<uuid:pk>/payment/",
     # The region names (a list of place names): a student or FarmConnect staff only, 403 for anyone else (test_farmconnect_availability.py)
     "api/farmconnect/regions/", "account/mfa/setup/", "account/mfa/verify/", "account/mfa/",
     # The user guide: every signed-in person may read it (no business data; login still needed, see test_guide.py).

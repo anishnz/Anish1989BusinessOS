@@ -87,7 +87,7 @@ Requirements: [FarmConnect handover](reference/08-farmconnect-handover.md). Deci
 - [x] F.2 Weekly availability, exceptions, and desired, scheduled and actual hours kept separate (done 2 Dec 2026)
 - [x] F.3 Regions and routes, farms, job listings, job search and applications (done 3 Dec 2026)
 - [x] F.4 Driver role, licence and vehicle details, driver verification (done 3 Dec 2026)
-- [ ] F.5 Trips, seat bookings (no overbooking), cancellations and payment records (records only, no money handled)
+- [x] F.5 Trips, seat bookings (no overbooking), cancellations and payment records (records only, no money handled) (done 3 Dec 2026)
 - [ ] F.6 Ratings, reports and moderation
 - [ ] F.7 Announcements, WhatsApp/Telegram group links with consent, notifications
 - [ ] F.8 Admin dashboard, reports and CSV export

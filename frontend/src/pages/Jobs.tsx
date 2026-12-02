@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useData } from "../components/useData";
 import { applicationTone, dateRangeText, dateText, jobSearchQuery, JOBS_NOTICE, PAY_NOTE, WORK_TYPES } from "../farmconnect";
 import type { JobSearchPage, Region } from "../types";
+import { EmptyState, OrchardHills, PageHero } from "../components/illustrations";
 
 /** Farm job search for students (task F.3). Only open jobs of published farms are listed. */
 export default function Jobs() {
@@ -37,7 +38,9 @@ export default function Jobs() {
 
   return (
     <div className="grid" style={{ maxWidth: 900 }}>
-      <h1 style={{ margin: 0 }}>Farm jobs</h1>
+      <PageHero title="Farm jobs" art={<OrchardHills />}>
+        <p>Kiwifruit, avocado, berry and packhouse work around the Bay of Plenty.</p>
+      </PageHero>
       <p className="notice" style={{ margin: 0 }}>{JOBS_NOTICE}</p>
 
       <form className="card" onSubmit={search} aria-label="Search farm jobs">
@@ -78,7 +81,7 @@ export default function Jobs() {
       {error && <p className="error" role="alert">{error}</p>}
       {!data && !error && <p className="muted">Loading…</p>}
       {data && <p className="muted small" style={{ margin: 0 }} role="status">{data.count === 1 ? "1 job" : `${data.count} jobs`}</p>}
-      {data && data.results.length === 0 && <p className="muted">No open jobs match. Try fewer filters.</p>}
+      {data && data.results.length === 0 && <EmptyState><p>No open jobs match. Try fewer filters.</p></EmptyState>}
 
       {data?.results.map((j) => (
         <div key={j.id} className="card">

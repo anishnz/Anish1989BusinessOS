@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { api, ApiError } from "../api";
 import { isReady, useAuth } from "../auth";
+import { OrchardHills } from "../components/illustrations";
 
 export default function Login() {
   const { state, login } = useAuth();
@@ -40,6 +41,7 @@ export default function Login() {
   return (
     <div className="center">
       <form className="card login" onSubmit={submit}>
+        {students && <div className="fc-banner"><OrchardHills /></div>}
         <h1>Log in</h1>
         <p className="muted small">Anish1989 Business OS</p>
         <label htmlFor="email">Email</label>

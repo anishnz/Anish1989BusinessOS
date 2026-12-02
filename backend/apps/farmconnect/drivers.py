@@ -469,12 +469,13 @@ def vehicle_current(vehicle: Vehicle, today: date | None = None) -> bool:
     return vehicle.status == VS.APPROVED and vehicle.rego_expires >= today and vehicle.wof_expires >= today and vehicle.insured
 
 
+# Neutral wording: the driver and staff both read these (task F.5)
 DRIVER_WHY = {
-    DS.DRAFT: "Upload a photo of your licence.",
-    DS.UNDER_REVIEW: "Your licence is being checked.",
-    DS.REJECTED: "Your licence was not accepted. Read the reason and upload a new photo.",
-    DS.SUSPENDED: "Your driver account is suspended.",
-    DS.EXPIRED: "Your licence has expired. Upload a photo of your new licence.",
+    DS.DRAFT: "A photo of the licence is needed.",
+    DS.UNDER_REVIEW: "The licence is being checked.",
+    DS.REJECTED: "The licence was not accepted. A new photo is needed (see the reason).",
+    DS.SUSPENDED: "The driver account is suspended.",
+    DS.EXPIRED: "The licence has expired. A photo of the new licence is needed.",
 }
 
 
@@ -482,13 +483,13 @@ def why_not(driver: DriverProfile, today: date | None = None) -> list[str]:
     today = today or timezone.localdate()
     reasons = []
     if driver.student.status != S.APPROVED:
-        reasons.append("Your student account must be verified.")
+        reasons.append("The student account must be verified.")
     if driver.status != DS.APPROVED:
         reasons.append(DRIVER_WHY[driver.status])
     elif driver.licence_expires is None or driver.licence_expires < today:
         reasons.append(DRIVER_WHY[DS.EXPIRED])
     if not any(vehicle_current(v, today) for v in driver.vehicles.all()):
-        reasons.append("You need a checked car with current registration, WoF and insurance.")
+        reasons.append("A checked car with current registration, WoF and insurance is needed.")
     return reasons
 
 

@@ -12,7 +12,7 @@ Open a new chat in the ERP CRM project and type:
 
 ## Current stage
 
-**Step 1 (shared core) is complete** (tasks 1.1 to 1.17, 22 October 2026). Still open for the Step 1 "done" check: a real WhatsApp test message through Meta (guide 7.8). Now: **Step 2, ordering flow**. Tasks 2.1 (pickup and delivery), 2.2 (stock), 2.3 (WhatsApp messages about orders) 2.4 (AI order taking on WhatsApp), 2.5 (quick reorder and hand-over), 2.6 (live order board), 2.7 (daily owner summary and star feedback), 2.8 (own domains with DNS check and HTTPS) and 2.9 (website and editor), and the extra task 1.18 (test data, Log in as, safer deleting) are done. Still open for the Step 2 "done" check: real pilot orders through WhatsApp for one week. Now: **Step 3, enquiry, quote and booking flow** (tasks 3.1 to 3.6 agreed 23 October 2026). Tasks 3.1 and 3.2 are done. FarmConnect F.1 to F.4 are done. Next: F.5 (carpool trips and seat bookings); Step 3 tasks 3.3 to 3.6 wait (D-182). See [docs/10-delivery-plan.md](docs/10-delivery-plan.md) and [docs/13-developer-setup.md](docs/13-developer-setup.md).
+**Step 1 (shared core) is complete** (tasks 1.1 to 1.17, 22 October 2026). Still open for the Step 1 "done" check: a real WhatsApp test message through Meta (guide 7.8). Now: **Step 2, ordering flow**. Tasks 2.1 (pickup and delivery), 2.2 (stock), 2.3 (WhatsApp messages about orders) 2.4 (AI order taking on WhatsApp), 2.5 (quick reorder and hand-over), 2.6 (live order board), 2.7 (daily owner summary and star feedback), 2.8 (own domains with DNS check and HTTPS) and 2.9 (website and editor), and the extra task 1.18 (test data, Log in as, safer deleting) are done. Still open for the Step 2 "done" check: real pilot orders through WhatsApp for one week. Now: **Step 3, enquiry, quote and booking flow** (tasks 3.1 to 3.6 agreed 23 October 2026). Tasks 3.1 and 3.2 are done. FarmConnect F.1 to F.5 are done and the module is closed for now (owner's choice, 3 Dec 2026); F.6 to F.8 are kept for later. Step 3 tasks 3.3 to 3.6 wait (D-182). See [docs/10-delivery-plan.md](docs/10-delivery-plan.md) and [docs/13-developer-setup.md](docs/13-developer-setup.md).
 
 ## Documentation
 
@@ -340,8 +340,15 @@ Requirements: [FarmConnect handover](docs/reference/08-farmconnect-handover.md).
   - User guide: new chapter 28 (2 pictures); chapter 16 updated
   - 1506 tests pass in the full suite, with 84 new driver tests; 56 staff app tests (9 new); 54 of 55 deliberate breaks caught on the server (the survivor was a check that could never trigger, now removed) and 16 of 16 in the staff app; a 32-step browser test passed, and the audit log was checked for number leaks
   - Open item: vault key rotation (`rewrap`) does not yet cover FarmConnect's encrypted files and numbers; do this before the first key rotation
-- [ ] F.5 Trips, seat bookings (no overbooking), cancellations and payment records (records only, no money handled)
-- [ ] F.6 Ratings, reports and moderation
+- [x] F.5 Trips, seat bookings (no overbooking), cancellations and payment records (records only, no money handled) (done 3 Dec 2026)
+  - Decisions D-203 to D-207: driver approves requests of 1 to 3 seats; free or a share per seat, "paid / not paid" recorded only; cancel any time with a reason (late within 12 hours), no-show after the ride; phone numbers only for accepted seats until 2 days after
+  - Students: **Rides**, ride page (ask for seats), **My rides**; drivers: **My trips** (offer, change, cancel, accept/decline, mark done, came/did not come, paid); staff: **Trips** (view, cancel)
+  - Test data: 15 students (8 verified), 2 drivers, 6 rides covering full, waiting, late cancel, cancelled and finished with paid, not paid and no-show
+  - Design pass on all FarmConnect pages: original drawn pictures (orchard, car, students, calendar, empty crate), coloured page headers, empty states, 44 px touch targets; checked at phone and desktop width in light and dark mode
+  - User guide: new chapters 29 (rides) and 30 (about Business OS); all FarmConnect pictures retaken; chapter 16 updated
+  - Walkthrough video (75 s) and a static showcase page in `showcase/` for Vercel (see `showcase/README.md`); shared overview page "Business OS Map"
+  - 59 of 59 deliberate breaks caught on the server and 18 of 18 in the staff app; a 25-step browser test passed
+- [ ] F.6 Ratings, reports and moderation (later; decisions D-208 to D-211 are already agreed)
 - [ ] F.7 Announcements, WhatsApp/Telegram group links with consent, notifications
 - [ ] F.8 Admin dashboard, reports and CSV export
 

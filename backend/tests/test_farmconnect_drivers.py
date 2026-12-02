@@ -112,7 +112,7 @@ class TestBecomingADriver:
         assert response.status_code == 201
         body = response.json()
         assert body["status"] == DS.DRAFT and body["licence_number"] == "AB123456" and body["licence_document"] is None
-        assert body["can_publish_trips"] is False and "Upload a photo of your licence." in body["why_not"]
+        assert body["can_publish_trips"] is False and "A photo of the licence is needed." in body["why_not"]
         response = me.post("/api/farmconnect/me/driver/licence/", {"file": SimpleUploadedFile("l.png", PNG, content_type="image/png")})
         assert response.status_code == 200 and response.json()["status"] == DS.UNDER_REVIEW
         assert response.json()["licence_document"]["status"] == DOC.UNDER_REVIEW
@@ -402,7 +402,7 @@ class TestDriverChecks:
         assert ("suspended", "") in driver_emails
         assert staff.post(f"/api/farmconnect/staff/drivers/{driver.pk}/suspend/", {"reason": "Again"}, **J).status_code == 400
         with schema_context("tenant_b"):
-            assert dv.why_not(DriverProfile.objects.get(pk=driver.pk)) == ["Your driver account is suspended."]
+            assert dv.why_not(DriverProfile.objects.get(pk=driver.pk)) == ["The driver account is suspended."]
         response = officer.post(f"/api/farmconnect/staff/drivers/{driver.pk}/reinstate/", **J)
         assert response.status_code == 200 and response.json()["status"] == DS.APPROVED and response.json()["reason"] == ""
         assert viewer.post(f"/api/farmconnect/staff/drivers/{driver.pk}/reinstate/", **J).status_code == 403
@@ -607,7 +607,7 @@ class TestCanPublishTrips:
 
     def test_each_reason(self, sita, checker):
         driver, vehicle = approved_driver(sita, checker)
-        car_needed = "You need a checked car with current registration, WoF and insurance."
+        car_needed = "A checked car with current registration, WoF and insurance is needed."
         with schema_context("tenant_b"):
             def reasons(today=None):
                 return dv.why_not(DriverProfile.objects.select_related("student").get(pk=driver.pk), today)
@@ -634,8 +634,8 @@ class TestCanPublishTrips:
                 assert reasons() == [dv.DRIVER_WHY[status]], status
             DriverProfile.objects.filter(pk=driver.pk).update(status=DS.APPROVED)
             StudentProfile.objects.filter(pk=sita.pk).update(status=S.EXPIRED)
-            assert reasons() == ["Your student account must be verified."]
-            assert reasons(day(800)) == ["Your student account must be verified.", dv.DRIVER_WHY[DS.EXPIRED], car_needed]
+            assert reasons() == ["The student account must be verified."]
+            assert reasons(day(800)) == ["The student account must be verified.", dv.DRIVER_WHY[DS.EXPIRED], car_needed]
 
 
 # ---------------------------------------------------------------------------

@@ -5,6 +5,7 @@ import { api, when } from "../api";
 import { useData } from "../components/useData";
 import { applicationTone, canWithdraw, dateRangeText, JOBS_NOTICE } from "../farmconnect";
 import type { Application } from "../types";
+import { EmptyState, OrchardHills, PageHero } from "../components/illustrations";
 
 /** A student's job applications, with withdraw (task F.3). */
 export default function MyApplications() {
@@ -33,13 +34,15 @@ export default function MyApplications() {
   return (
     <div className="grid" style={{ maxWidth: 900 }}>
       <p className="small"><Link to="/student">← My account</Link></p>
-      <h1 style={{ margin: 0 }}>My applications</h1>
+      <PageHero title="My applications" art={<OrchardHills />}>
+        <p>Farm jobs you applied for, and where each one is.</p>
+      </PageHero>
       <p className="notice" style={{ margin: 0 }}>{JOBS_NOTICE}</p>
       {problem && <p className="error" role="alert">{problem}</p>}
       {saved && <p className="muted" role="status">{saved}</p>}
       {error && <p className="error">{error}</p>}
       {!data && !error && <p className="muted">Loading…</p>}
-      {data && data.length === 0 && <p className="muted">You have not applied for a job yet. <Link to="/jobs">See farm jobs</Link></p>}
+      {data && data.length === 0 && <EmptyState><p>You have not applied for a job yet. <Link to="/jobs">See farm jobs</Link></p></EmptyState>}
       {data && data.length > 0 && (
         <div className="card table-wrap">
           <table>

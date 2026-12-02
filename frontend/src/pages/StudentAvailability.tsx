@@ -5,6 +5,7 @@ import { api, ApiError } from "../api";
 import { useData } from "../components/useData";
 import { byWeekday, exceptionProblem, fieldErrors, hhmm, hoursText, HOURS_NOTICE, REASONS, slotProblem, today, WEEKDAYS } from "../farmconnect";
 import type { AvailabilityException, AvailabilityPreferences, AvailabilitySlot, MyAvailability, Region, StudentProfile } from "../types";
+import { CalendarClock, PageHero } from "../components/illustrations";
 
 const EMPTY_SLOT = { weekday: "0", start_time: "", end_time: "", effective_from: "", effective_until: "" };
 const EMPTY_EXCEPTION = { start_date: "", end_date: "", kind: "unavailable" as AvailabilityException["kind"], start_time: "", end_time: "", reason: "exam" as AvailabilityException["reason"], note: "" };
@@ -115,7 +116,9 @@ export default function StudentAvailability() {
   return (
     <div className="grid" style={{ maxWidth: 820 }}>
       <p className="small"><Link to="/student">← My account</Link></p>
-      <h1 style={{ margin: 0 }}>My availability</h1>
+      <PageHero title="My availability" art={<CalendarClock />}>
+        <p>Tell the team when you can work each week.</p>
+      </PageHero>
       <p className="notice" style={{ margin: 0 }}>{HOURS_NOTICE}</p>
       {!canEdit && <p className="muted" style={{ margin: 0 }}>Your account must be verified before you can change your availability.</p>}
       {problem && <p className="error" role="alert">{problem}</p>}

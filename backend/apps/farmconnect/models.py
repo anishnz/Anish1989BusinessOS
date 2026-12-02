@@ -531,3 +531,120 @@ class Vehicle(models.Model):
     @property
     def audit_label(self) -> str:
         return f"Vehicle {self.pk}"
+
+
+# ---------------------------------------------------------------------------
+# Task F.5: shared rides (carpools) and seat bookings. FarmConnect never handles money.
+# ---------------------------------------------------------------------------
+class Trip(models.Model):
+    """A ride offered by an approved driver. Seats left are counted from accepted bookings, never stored."""
+
+    class Status(models.TextChoices):
+        PUBLISHED = "published", "Open"
+        CANCELLED = "cancelled", "Cancelled"
+        COMPLETED = "completed", "Completed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    driver = models.ForeignKey(DriverProfile, on_delete=models.PROTECT, related_name="trips")
+    vehicle = models.ForeignKey(Vehicle, on_delete=models.PROTECT, related_name="trips")
+    origin = models.ForeignKey(Region, on_delete=models.PROTECT, related_name="+")
+    destination = models.ForeignKey(Region, on_delete=models.PROTECT, related_name="+")
+    pickup = models.CharField(max_length=200)
+    dropoff = models.CharField(max_length=200)
+    departs_at = models.DateTimeField(help_text="Stored in UTC, shown in New Zealand time.")
+    returns_at = models.DateTimeField(null=True, blank=True)
+    seats_offered = models.PositiveSmallIntegerField()
+    share_per_seat = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True, help_text="Empty = a free ride.")
+    job = models.ForeignKey("Job", null=True, blank=True, on_delete=models.SET_NULL, related_name="trips")
+    notes = models.TextField(max_length=500, blank=True)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PUBLISHED)
+    cancel_reason = models.CharField(max_length=300, blank=True)
+    published_at = models.DateTimeField(null=True, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["departs_at", "pk"]
+        indexes = [models.Index(fields=["status", "departs_at"]), models.Index(fields=["origin", "destination", "departs_at"])]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(seats_offered__gte=1, seats_offered__lte=7), name="fc_trip_seats"),
+            models.CheckConstraint(condition=models.Q(share_per_seat__isnull=True) | models.Q(share_per_seat__gt=0), name="fc_trip_share"),
+            models.CheckConstraint(condition=~models.Q(origin=models.F("destination")), name="fc_trip_two_places"),
+        ]
+
+    def __str__(self):
+        return f"Trip {self.pk}"
+
+    @property
+    def audit_label(self) -> str:
+        return f"Trip {self.pk}"
+
+
+class Booking(models.Model):
+    """A passenger's request for 1-3 seats on a trip. Booking status and payment status are separate."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Waiting for the driver"
+        ACCEPTED = "accepted", "Accepted"
+        REJECTED = "rejected", "Not accepted"
+        CANCELLED = "cancelled", "Cancelled"
+        COMPLETED = "completed", "Completed"
+        NO_SHOW = "no_show", "Did not come"
+
+    class Payment(models.TextChoices):
+        NOT_NEEDED = "not_needed", "Free ride"
+        NOT_PAID = "not_paid", "Not paid yet"
+        PAID = "paid", "Paid"
+
+    class Method(models.TextChoices):
+        NONE = "", "-"
+        CASH = "cash", "Cash"
+        BANK_TRANSFER = "bank_transfer", "Bank transfer"
+        OTHER = "other", "Other"
+
+    class By(models.TextChoices):
+        NONE = "", "-"
+        PASSENGER = "passenger", "Passenger"
+        DRIVER = "driver", "Driver"
+        STAFF = "staff", "Staff"
+        SYSTEM = "system", "System"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    trip = models.ForeignKey(Trip, on_delete=models.PROTECT, related_name="bookings")
+    passenger = models.ForeignKey(StudentProfile, on_delete=models.PROTECT, related_name="bookings")
+    seats = models.PositiveSmallIntegerField(default=1)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    note = models.CharField(max_length=300, blank=True, help_text="From the passenger to the driver.")
+    share_per_seat = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
+    total = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True)
+    payment_status = models.CharField(max_length=20, choices=Payment.choices, default=Payment.NOT_NEEDED)
+    payment_method = models.CharField(max_length=20, choices=Method.choices, default="", blank=True)
+    payment_marked_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=SET_NULL_IN_BUSINESS, related_name="+")
+    payment_marked_at = models.DateTimeField(null=True, blank=True)
+    requested_at = models.DateTimeField(auto_now_add=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    cancelled_by = models.CharField(max_length=20, choices=By.choices, default="", blank=True)
+    cancel_reason = models.CharField(max_length=300, blank=True)
+    late_cancel = models.BooleanField(default=False)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    reject_reason = models.CharField(max_length=300, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["requested_at", "pk"]
+        indexes = [models.Index(fields=["trip", "status"]), models.Index(fields=["passenger", "status"])]
+        constraints = [
+            models.UniqueConstraint(fields=["trip", "passenger"], condition=models.Q(status__in=["pending", "accepted"]),
+                                    name="fc_one_active_booking"),
+            models.CheckConstraint(condition=models.Q(seats__gte=1, seats__lte=3), name="fc_booking_seats"),
+        ]
+
+    def __str__(self):
+        return f"Booking {self.pk}"
+
+    @property
+    def audit_label(self) -> str:
+        return f"Booking {self.pk}"

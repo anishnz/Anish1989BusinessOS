@@ -589,6 +589,13 @@ def _test_png() -> bytes:
             + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
 
 
+def _student(n: int):
+    """A FarmConnect test student by number n (email student{n+1}@...): stable whatever order they verified in."""
+    from apps.farmconnect.models import StudentProfile
+
+    return StudentProfile.objects.select_related("user").get(user__email=data.student_email(n))
+
+
 def _farmconnect(users: dict, pw: str) -> None:
     """
     Task F.1: made-up colleges and nine made-up students, one in each step of
@@ -615,12 +622,13 @@ def _farmconnect(users: dict, pw: str) -> None:
         _students(college, checker, today, picture, pw)
         _farms_and_jobs(users, today)
         _drivers(checker, today, picture)
+        _trips(today)
 
 
 def _farms_and_jobs(users: dict, today) -> None:
     """Task F.3: made-up farms and jobs, and applications in several steps (no emails: inside no_emails())."""
     from apps.farmconnect import jobs as jb
-    from apps.farmconnect.models import Region, StudentProfile, WorkHoursRecord
+    from apps.farmconnect.models import Region, WorkHoursRecord
 
     staff = users.get("business_owner")
     farms = []
@@ -646,9 +654,8 @@ def _farms_and_jobs(users: dict, today) -> None:
         if status == "closed":
             job = jb.close_job(job, actor=staff)
         jobs.append(job)
-    students = list(StudentProfile.objects.order_by("student_code").exclude(student_code=None))
     for student, job, moves in data.APPLICATIONS:
-        profile = students[student]
+        profile = _student(student)
         application = jb.apply(profile, jobs[job], "Made-up note: I am free on weekdays.", actor=profile.user)
         for move in moves:
             if move == "withdrawn":
@@ -656,7 +663,7 @@ def _farms_and_jobs(users: dict, today) -> None:
             else:
                 application, _ = jb.set_status(application, move, actor=staff)
     # one hours entry of the first student is for the job they were accepted for
-    record = WorkHoursRecord.objects.filter(student=students[0], flagged=False).order_by("-date").first()
+    record = WorkHoursRecord.objects.filter(student=_student(0), flagged=False).order_by("-date").first()
     if record is not None:
         WorkHoursRecord.objects.filter(pk=record.pk).update(job=jobs[0])
 
@@ -667,11 +674,10 @@ def _drivers(checker, today, picture: bytes) -> None:
 
     from apps.farmconnect import drivers as dv
     from apps.farmconnect import services as fc
-    from apps.farmconnect.models import StudentDocument, StudentProfile
+    from apps.farmconnect.models import StudentDocument
 
-    students = list(StudentProfile.objects.order_by("student_code").exclude(student_code=None))
     for student, number, approved, (make, model, year, colour, plate, seats, wof_days) in data.DRIVERS:
-        profile = students[student]
+        profile = _student(student)
         dv.apply(profile, {"full_licence_confirmed": True, "licence_number": number}, actor=profile.user)
         dv.upload_licence(profile, SimpleUploadedFile("test-licence.png", picture, content_type="image/png"), actor=profile.user)
         vehicle = dv.add_vehicle(profile, {"make": make, "model": model, "year": year, "colour": colour, "registration": plate,
@@ -681,6 +687,51 @@ def _drivers(checker, today, picture: bytes) -> None:
             document = StudentDocument.objects.get(student=profile, kind=StudentDocument.Kind.DRIVER_LICENCE)
             fc.decide(document, True, expires_on=today + timedelta(days=730), actor=checker)
             dv.decide_vehicle(vehicle, True, actor=checker)
+
+
+def _trips(today) -> None:
+    """
+    Task F.5: a full picture of rides (no emails): a full ride, a free ride with waiting requests, a late cancel,
+    a ride the driver cancelled, and a completed ride with a paid, an unpaid and a did-not-come passenger.
+    """
+    from datetime import datetime, time
+
+    from apps.farmconnect import trips as tp
+    from apps.farmconnect.models import Booking, Job, Region, Trip, Vehicle
+
+    jobs = list(Job.objects.order_by("created_at", "pk"))
+    now = timezone.now()
+    for driver_n, origin, destination, days, hour, seats, share, job, bookings, end in data.TRIPS:
+        driver = _student(driver_n)
+        vehicle = Vehicle.objects.filter(driver__student=driver, status=Vehicle.Status.APPROVED).first()
+        if days == "soon":  # leaves in 8 hours, so a cancel now is "late"
+            leaves = (now + timedelta(hours=8)).replace(minute=0, second=0, microsecond=0)
+        else:  # a past ride is offered for tomorrow first (rides cannot be offered in the past), then moved back
+            leaves = timezone.make_aware(datetime.combine(today + timedelta(days=1 if days < 0 else days), time(hour)))
+        trip = tp.publish_trip(driver, {
+            "origin": Region.objects.get(name=origin).pk, "destination": Region.objects.get(name=destination).pk,
+            "pickup": "Made-up pickup: outside the library", "dropoff": "Made-up drop-off: the farm gate", "departs_at": leaves.isoformat(),
+            "vehicle": str(vehicle.pk), "seats_offered": seats, "share_per_seat": share,
+            "job": str(jobs[job].pk) if job is not None else None, "notes": "Made-up ride for testing FarmConnect."}, actor=driver.user)
+        made = []
+        for passenger_n, count, what in bookings:
+            passenger = _student(passenger_n)
+            booking = tp.request_seats(passenger, trip, {"seats": count, "note": "Made-up note: I will bring lunch."}, actor=passenger.user)
+            if what != "pending":
+                booking = tp.decide_booking(booking, True, actor=driver.user)
+            if what == "late_cancel":
+                booking = tp.cancel_booking(booking, "Made-up reason: I am sick today.", by=Booking.By.PASSENGER, actor=passenger.user)
+            if what == "paid_bank":
+                booking = tp.mark_payment(booking, Booking.Payment.PAID, Booking.Method.BANK_TRANSFER, actor=passenger.user)
+            made.append((booking, what))
+        if end == "cancelled":
+            tp.cancel_trip(trip, data.TRIP_CANCEL_REASON, by=Booking.By.DRIVER, actor=driver.user)
+        if end == "completed":
+            Trip.objects.filter(pk=trip.pk).update(departs_at=timezone.make_aware(datetime.combine(today + timedelta(days=days), time(hour))))
+            tp.complete_trip(Trip.objects.get(pk=trip.pk), actor=driver.user)
+            for booking, what in made:
+                if what == "no_show":
+                    tp.set_attendance(booking, Booking.Status.NO_SHOW, actor=driver.user)
 
 
 def _students(college, checker, today, picture: bytes, pw: str) -> None:
@@ -712,6 +763,33 @@ def _students(college, checker, today, picture: bytes, pw: str) -> None:
             fc.set_account(StudentProfile.objects.get(pk=profile.pk), "suspend", reason="Made-up reason: test of a suspended account", actor=checker)
         if n in data.STUDENT_WEEKS:
             _student_week(StudentProfile.objects.get(pk=profile.pk), n, checker, today)
+    _more_students(checker, today, picture, pw)
+
+
+def _more_students(checker, today, picture: bytes, pw: str) -> None:
+    """Task F.5: six more verified students (student10..student15) at the three colleges, with weekly availability only."""
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from apps.farmconnect import availability as av
+    from apps.farmconnect import services as fc
+    from apps.farmconnect.models import College, Region, StudentProfile
+
+    colleges = list(College.objects.order_by("id"))
+    regions = list(Region.objects.filter(work_region=True).order_by("sort_order"))
+    for n, (first, last, college, slots, desired, region) in enumerate(data.MORE_STUDENTS, start=len(data.STUDENTS)):
+        profile = fc.register({
+            "email": data.student_email(n), "password": pw, "first_name": first, "last_name": last + " (test)",
+            "nz_mobile": f"+6422055{n:04d}", "college": colleges[college].pk, "course": "Made-up course",
+            "declared_nepali_student": True, "accept_terms": True,
+        })
+        profile = fc.verify_email(fc.verify_token(profile))
+        document = fc.upload_document(profile, SimpleUploadedFile("test-student-id.png", picture, content_type="image/png"))
+        fc.decide(document, True, expires_on=today + timedelta(days=200 + n), actor=checker)
+        profile = StudentProfile.objects.get(pk=profile.pk)
+        av.update_preferences(profile, {"preferred_region": regions[region].pk, "desired_weekly_hours": desired,
+                                        "available_from": today.isoformat()})
+        for weekday, start, end in slots:
+            av.add_slot(profile, {"weekday": weekday, "start_time": start, "end_time": end})
 
 
 def _student_week(profile, n: int, checker, today) -> None:

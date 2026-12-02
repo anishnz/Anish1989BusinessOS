@@ -17,7 +17,7 @@ class _EditAdds:
         return super().has_add_permission(request, *args) or (
             self.has_module_permission(request) and request.user.has_perm(f"{opts.app_label}.change_{opts.model_name}"))
 
-from .models import College, DriverProfile, Farm, FarmConnectSettings, Job, Region, Route, Vehicle
+from .models import Booking, College, DriverProfile, Farm, FarmConnectSettings, Job, Region, Route, Trip, Vehicle
 
 
 @admin.register(College)
@@ -115,3 +115,21 @@ class VehicleAdmin(_ReadOnly):
     list_filter = ["status"]
     fields = ["driver", "make", "model", "year", "colour", "registration_hint", "passenger_seats", "rego_expires", "wof_expires",
               "insured", "status", "reason", "reviewed_at"]
+
+
+@admin.register(Trip)
+class TripAdmin(_ReadOnly):
+    """Task F.5: rides are offered and run in the staff app (/app/trips). No phone numbers or plates here."""
+
+    list_display = ["__str__", "driver", "origin", "destination", "departs_at", "seats_offered", "share_per_seat", "status"]
+    list_filter = ["status", "origin", "destination"]
+    fields = ["driver", "vehicle", "origin", "destination", "pickup", "dropoff", "departs_at", "returns_at", "seats_offered",
+              "share_per_seat", "job", "notes", "status", "cancel_reason", "published_at", "cancelled_at", "completed_at"]
+
+
+@admin.register(Booking)
+class BookingAdmin(_ReadOnly):
+    list_display = ["__str__", "trip", "passenger", "seats", "status", "payment_status", "requested_at"]
+    list_filter = ["status", "payment_status"]
+    fields = ["trip", "passenger", "seats", "status", "share_per_seat", "total", "payment_status", "payment_method",
+              "requested_at", "decided_at", "cancelled_at", "cancelled_by", "cancel_reason", "late_cancel", "completed_at"]

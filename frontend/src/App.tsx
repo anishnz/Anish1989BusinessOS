@@ -22,6 +22,13 @@ import Packages from "./pages/Packages";
 import StudentAvailability from "./pages/StudentAvailability";
 import StudentDetail from "./pages/StudentDetail";
 import StudentDriving from "./pages/StudentDriving";
+import Rides from "./pages/Rides";
+import RideDetail from "./pages/RideDetail";
+import MyRides from "./pages/MyRides";
+import MyTrips from "./pages/MyTrips";
+import MyTripDetail from "./pages/MyTripDetail";
+import Trips from "./pages/Trips";
+import TripDetail from "./pages/TripDetail";
 import StudentHome from "./pages/StudentHome";
 import StudentHours from "./pages/StudentHours";
 import Students from "./pages/Students";
@@ -85,6 +92,13 @@ export default function App() {
         <Route path="student/driving" element={<Guard needs="farmconnect.student"><StudentDriving /></Guard>} />
         <Route path="drivers" element={<Guard needs="farmconnect.view"><Drivers /></Guard>} />
         <Route path="drivers/:id" element={<Guard needs="farmconnect.view"><DriverDetail /></Guard>} />
+        <Route path="trips" element={<Guard needs="farmconnect.view"><Trips /></Guard>} />
+        <Route path="trips/:id" element={<Guard needs="farmconnect.view"><TripDetail /></Guard>} />
+        <Route path="rides" element={<Guard needs="farmconnect.student"><Rides /></Guard>} />
+        <Route path="rides/:id" element={<Guard needs="farmconnect.student"><RideDetail /></Guard>} />
+        <Route path="student/bookings" element={<Guard needs="farmconnect.student"><MyRides /></Guard>} />
+        <Route path="student/trips" element={<Guard needs="farmconnect.driver"><MyTrips /></Guard>} />
+        <Route path="student/trips/:id" element={<Guard needs="farmconnect.driver"><MyTripDetail /></Guard>} />
         <Route path="jobs" element={<Guard needs="farmconnect.student"><Jobs /></Guard>} />
         <Route path="jobs/:id" element={<Guard needs="farmconnect.student"><JobDetail /></Guard>} />
         <Route path="farms" element={<Guard needs="farmconnect.view"><Farms /></Guard>} />

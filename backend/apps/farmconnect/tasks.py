@@ -22,7 +22,10 @@ def check_expiry_task():
     from .services import check_expiry
 
     def both():
-        return {"student_ids": check_expiry(), "drivers": driver_expiry()}  # task F.4: licences, registration and WoF too
+        from .trips import expire_pending
+
+        # task F.4: licences, registration and WoF too; task F.5: seat requests nobody answered before the ride left
+        return {"student_ids": check_expiry(), "drivers": driver_expiry(), "expired_requests": expire_pending()}
 
     return for_each_business(both, modules=("farmconnect",))
 
@@ -50,3 +53,16 @@ def driver_email_task(schema_name: str, driver_id: str, kind: str, vehicle_id: s
         vehicle = Vehicle.objects.filter(pk=vehicle_id).first() if vehicle_id else None
         if driver is not None:
             send_email(driver, kind, vehicle)
+
+
+@shared_task(name="farmconnect.booking_email", ignore_result=True)
+def booking_email_task(schema_name: str, booking_id: str, kind: str):
+    """Task F.5: emails about seat requests, answers, cancellations and changed rides."""
+    from .models import Booking
+    from .trips import send_email
+
+    with schema_context(schema_name):
+        booking = (Booking.objects.select_related("passenger__user", "trip__driver__student__user", "trip__origin", "trip__destination")
+                   .filter(pk=booking_id).first())
+        if booking is not None:
+            send_email(booking, kind)

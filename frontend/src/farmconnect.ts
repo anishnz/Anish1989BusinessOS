@@ -1,7 +1,8 @@
 /** Helpers for the FarmConnect pages (task F.1). */
 import type {
   ApplicationStatus, AvailabilityException, AvailabilitySlot, DriverLicenceDocument, DriverStatus, FarmCategory, FarmStatus,
-  HoursRecord, JobCard, JobStatus, StudentProfile, StudentStatus, VehicleStatus, WorkType,
+  BookingStatus, HoursRecord, JobCard, JobStatus, PaymentMethod, PaymentStatus, StudentProfile, StudentStatus, TripStatus,
+  VehicleStatus, WorkType,
 } from "./types";
 
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
@@ -512,4 +513,214 @@ export function staffVehicleActions(status: VehicleStatus): ("approve" | "reject
 /** "Toyota Corolla 2015, silver". */
 export function vehicleName(v: { make: string; model: string; year: number; colour: string }): string {
   return `${v.make} ${v.model} ${v.year}, ${v.colour.toLowerCase()}`;
+}
+
+/* ---------- Carpool trips and seat bookings (task F.5) ---------- */
+
+export const RIDES_NOTICE = "FarmConnect does not handle money or guarantee any ride. Agree the share with the driver and travel safely.";
+export const SHARE_NOTE = "per seat, agreed between you and the driver; FarmConnect does not handle money";
+export const NZ_ZONE = "Pacific/Auckland";
+export const LATE_CANCEL_HOURS = 12;
+export const MAX_SEATS_PER_REQUEST = 3;
+
+export const TRIP_LABELS: Record<TripStatus, string> = {
+  published: "Published",
+  cancelled: "Cancelled",
+  completed: "Completed",
+};
+
+export const BOOKING_LABELS: Record<BookingStatus, string> = {
+  pending: "Waiting for the driver",
+  accepted: "Accepted",
+  rejected: "Not accepted",
+  cancelled: "Cancelled",
+  completed: "Completed",
+  no_show: "Did not come",
+};
+
+export const PAYMENT_LABELS: Record<PaymentStatus, string> = {
+  not_needed: "Free ride",
+  not_paid: "Not paid yet",
+  paid: "Paid",
+};
+
+export const PAYMENT_METHODS: { value: Exclude<PaymentMethod, "">; label: string }[] = [
+  { value: "cash", label: "Cash" },
+  { value: "bank_transfer", label: "Bank transfer" },
+  { value: "other", label: "Other way" },
+];
+
+export function bookingTone(status: BookingStatus): "ok" | "needs" | "" {
+  if (status === "accepted" || status === "completed") return "ok";
+  if (status === "pending") return "needs";
+  return "";
+}
+
+export function tripTone(status: TripStatus): "ok" | "" {
+  return status === "published" ? "ok" : "";
+}
+
+/** The parts of an instant in New Zealand time. */
+function nzParts(at: Date): Record<string, number> {
+  const parts = new Intl.DateTimeFormat("en-NZ", {
+    timeZone: NZ_ZONE, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+  }).formatToParts(at);
+  const out: Record<string, number> = {};
+  for (const p of parts) if (p.type !== "literal") out[p.type] = Number(p.value);
+  return out;
+}
+
+/** Minutes New Zealand is ahead of UTC at that instant (780 in summer, 720 in winter). */
+export function nzOffsetMinutes(at: Date): number {
+  const p = nzParts(at);
+  const asUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+  return Math.round((asUtc - Math.floor(at.getTime() / 1000) * 1000) / 60000);
+}
+
+/** A New Zealand date ("2027-01-15") and time ("07:30") as an ISO UTC string. "" when either is missing or wrong. */
+export function nzLocalToIso(date: string, time: string): string {
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  const t = /^(\d{2}):(\d{2})$/.exec(time);
+  if (!d || !t) return "";
+  const wall = Date.UTC(Number(d[1]), Number(d[2]) - 1, Number(d[3]), Number(t[1]), Number(t[2]));
+  // Guess with the offset at the wall time read as UTC, then correct once (handles the daylight saving change).
+  let guess = wall - nzOffsetMinutes(new Date(wall)) * 60000;
+  guess = wall - nzOffsetMinutes(new Date(guess)) * 60000;
+  return new Date(guess).toISOString();
+}
+
+/** An ISO instant as a New Zealand date and time for form inputs. */
+export function isoToNzLocal(iso: string | null | undefined): { date: string; time: string } {
+  if (!iso) return { date: "", time: "" };
+  const p = nzParts(new Date(iso));
+  const two = (n: number) => String(n).padStart(2, "0");
+  return { date: `${p.year}-${two(p.month)}-${two(p.day)}`, time: `${two(p.hour)}:${two(p.minute)}` };
+}
+
+/** "Sat 5 Dec 2026, 7:30 am" in New Zealand time. */
+export function nzDateTime(iso: string | null | undefined): string {
+  if (!iso) return "–";
+  return new Intl.DateTimeFormat("en-NZ", {
+    timeZone: NZ_ZONE, weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true,
+  }).format(new Date(iso)).replace(/\s*([ap])\.?m\.?$/i, (_m, a: string) => ` ${a.toLowerCase()}m`);
+}
+
+/** "No seats left", "1 seat left", "3 seats left". */
+export function seatsLeftText(n: number): string {
+  if (n <= 0) return "No seats left";
+  return n === 1 ? "1 seat left" : `${n} seats left`;
+}
+
+/** "NZ$25" or "NZ$25.50". */
+export function money(value: string | number): string {
+  const n = Number(value);
+  return Number.isInteger(n) ? `NZ$${n}` : `NZ$${n.toFixed(2)}`;
+}
+
+/** "Free", "NZ$25 per seat", or with seats > 1 "NZ$25 per seat (NZ$50 for 2 seats)". */
+export function shareText(share: string | null | undefined, seats = 1): string {
+  if (share === null || share === undefined || share === "") return "Free";
+  const per = `${money(share)} per seat`;
+  return seats > 1 ? `${per} (${money(Number(share) * seats)} for ${seats} seats)` : per;
+}
+
+/** Cancelling an accepted seat within 12 hours of leaving is a late cancel. */
+export function isLateCancel(status: BookingStatus, departsAt: string, now = new Date()): boolean {
+  if (status !== "accepted") return false;
+  const left = new Date(departsAt).getTime() - now.getTime();
+  return left < LATE_CANCEL_HOURS * 3600 * 1000;
+}
+
+export function hasDeparted(departsAt: string, now = new Date()): boolean {
+  return new Date(departsAt).getTime() <= now.getTime();
+}
+
+export type PassengerAction = "cancel" | "payment";
+
+/** What a passenger can do with their booking. */
+export function passengerActions(b: { status: BookingStatus; payment_status: PaymentStatus }): PassengerAction[] {
+  const out: PassengerAction[] = [];
+  if (b.status === "pending" || b.status === "accepted") out.push("cancel");
+  if ((b.status === "accepted" || b.status === "completed") && b.payment_status !== "not_needed") out.push("payment");
+  return out;
+}
+
+export type DriverBookingAction = "decide" | "cancel" | "attendance" | "payment";
+
+/** What a driver can do with a booking on their trip. */
+export function driverBookingActions(
+  b: { status: BookingStatus; payment_status: PaymentStatus },
+  trip: { status: TripStatus; departs_at: string },
+  now = new Date(),
+): DriverBookingAction[] {
+  const out: DriverBookingAction[] = [];
+  const departed = hasDeparted(trip.departs_at, now);
+  if (b.status === "pending" && trip.status === "published" && !departed) out.push("decide");
+  if (b.status === "accepted" && trip.status === "published") out.push("cancel");
+  if (trip.status === "completed" && (b.status === "completed" || b.status === "no_show")) out.push("attendance");
+  if ((b.status === "accepted" || b.status === "completed") && b.payment_status !== "not_needed") out.push("payment");
+  return out;
+}
+
+export type DriverTripAction = "edit" | "cancel" | "complete";
+
+/** What a driver can do with their own trip. */
+export function driverTripActions(trip: { status: TripStatus; departs_at: string }, now = new Date()): DriverTripAction[] {
+  if (trip.status !== "published") return [];
+  return hasDeparted(trip.departs_at, now) ? ["complete"] : ["edit", "cancel"];
+}
+
+export interface TripForm {
+  origin: string;
+  destination: string;
+  date: string;
+  time: string;
+  return_date: string;
+  return_time: string;
+  pickup: string;
+  dropoff: string;
+  vehicle: string;
+  seats: string;
+  free: boolean;
+  share: string;
+  job: string;
+  notes: string;
+}
+
+/** Quick checks before sending a trip (the server checks again). "" means fine. carSeats is the chosen car's passenger seats. */
+export function tripProblem(f: TripForm, carSeats: number | null, now = new Date()): string {
+  if (!f.origin || !f.destination) return "Choose where the ride starts and ends.";
+  if (f.origin === f.destination) return "The start and end must be different places.";
+  const departs = nzLocalToIso(f.date, f.time);
+  if (!departs) return "Choose the date and time you leave.";
+  if (new Date(departs).getTime() <= now.getTime()) return "The time you leave must be in the future.";
+  if (new Date(departs).getTime() - now.getTime() > 60 * 24 * 3600 * 1000) return "You can offer rides up to 60 days ahead.";
+  if (f.return_date || f.return_time) {
+    const back = nzLocalToIso(f.return_date, f.return_time);
+    if (!back) return "Give both the return date and time, or leave both empty.";
+    if (new Date(back).getTime() <= new Date(departs).getTime()) return "The return must be after you leave.";
+    if (new Date(back).getTime() - new Date(departs).getTime() > 3 * 24 * 3600 * 1000) return "The return must be within 3 days.";
+  }
+  if (!f.pickup.trim() || !f.dropoff.trim()) return "Say where you pick up and drop off.";
+  if (!f.vehicle) return "Choose a car.";
+  const seats = Number(f.seats);
+  if (!Number.isInteger(seats) || seats < 1) return "Offer at least 1 seat.";
+  if (carSeats !== null && seats > carSeats) return `This car has ${carSeats} passenger seat${carSeats === 1 ? "" : "s"}.`;
+  if (!f.free) {
+    const share = Number(f.share);
+    if (f.share.trim() === "" || !Number.isFinite(share) || share <= 0) return "Enter the share per seat, or choose a free ride.";
+    if (share > 200) return "The share per seat can be at most NZ$200.";
+  }
+  return "";
+}
+
+/** The query string for the ride search ("" when no filters). */
+export function tripSearchQuery(f: { from?: string; to?: string; date?: string; page?: number }): string {
+  const q = new URLSearchParams();
+  if (f.from) q.set("from", f.from);
+  if (f.to) q.set("to", f.to);
+  if (f.date) q.set("date", f.date);
+  if (f.page && f.page > 1) q.set("page", String(f.page));
+  const s = q.toString();
+  return s ? `?${s}` : "";
 }

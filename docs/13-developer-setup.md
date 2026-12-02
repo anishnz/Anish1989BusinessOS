@@ -706,3 +706,12 @@ Industries: `butchery`, `restaurant`, `fast_food`, `catering`, `events`, `retail
 - Staff app: `pages/StudentDriving.tsx` (`/student/driving`), `pages/Drivers.tsx`, `pages/DriverDetail.tsx`.
 - Tests: `tests/test_farmconnect_drivers.py`.
 - Known gap: `manage.py` vault `rewrap` does not yet re-wrap FarmConnect document files (F.1) or driver numbers (F.4).
+
+## FarmConnect: rides and seat bookings (task F.5)
+
+- Migration `farmconnect.0005_trips_and_bookings`: `Trip` (UUID; driver and car PROTECT; origin/destination regions; pickup, drop-off; `departs_at`/`returns_at` stored in UTC, shown in Pacific/Auckland; `seats_offered`; `share_per_seat` null = free; optional farm job; status published/cancelled/completed) and `Booking` (UUID; 1–3 seats; status pending/accepted/rejected/cancelled/completed/no_show; share and total snapshot; `payment_status` not_needed/not_paid/paid and method; cancel fields with `late_cancel`; one active booking per trip and passenger by a conditional unique constraint).
+- `apps/farmconnect/trips.py`: publishing needs `can_publish_trips` and the driver's own current car; accepting locks the trip row (`select_for_update`) and counts accepted seats, so two requests can never overbook (409); seats are never stored. Contact numbers are added only for accepted/completed bookings until 2 days after the trip and never in staff answers or the audit log. Pending requests of departed trips are cancelled lazily and by the daily job. Audit events `farmconnect.trip_*` and `booking_*`.
+- API `/api/farmconnect/`: `trips/` (search), `trips/<id>/`, `trips/<id>/bookings/`, `me/bookings/` (+ `cancel/`, `payment/`), `me/trips/` (+ `<id>/`, `cancel/`, `complete/`), `me/trip-bookings/<id>/` (`decision/`, `cancel/`, `attendance/`, `payment/`), `staff/trips/` (+ `<id>/`, `cancel/`); `regions/?all=1` lists non-work regions too.
+- Staff app: `pages/Rides.tsx`, `RideDetail.tsx`, `MyRides.tsx`, `MyTrips.tsx`, `MyTripDetail.tsx`, `Trips.tsx`, `TripDetail.tsx`, `components/TripForm.tsx`; NZ time helpers in `farmconnect.ts` (`nzLocalToIso`, `isoToNzLocal`, daylight-saving safe); drawn pictures in `components/illustrations.tsx`.
+- Tests: `tests/test_farmconnect_trips.py`.
+- `showcase/`: a static page with the walkthrough video for Vercel (root directory `showcase`, no build step).

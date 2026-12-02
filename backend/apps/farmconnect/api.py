@@ -476,6 +476,8 @@ class Regions(APIView):
 
         if services.profile_of(request.user) is None and not policy.require(request.user, "farmconnect.view", request=request._request).allowed:
             return _forbidden("You do not have access to FarmConnect.")
+        if request.query_params.get("all") == "1":  # task F.5: rides also start in places that are not work regions (e.g. Auckland)
+            return Response([{"id": r.id, "name": r.name, "work_region": r.work_region} for r in Region.objects.filter(active=True)])
         return Response([{"id": r.id, "name": r.name} for r in Region.objects.filter(active=True, work_region=True)])
 
 
@@ -1139,3 +1141,354 @@ class VehicleDecision(_Staff):
             return Response({"detail": "Say approve true or false."}, status=status.HTTP_400_BAD_REQUEST)
         _, stop = _run(dv.decide_vehicle, vehicle, approve, reason=str(request.data.get("reason") or ""), actor=request.user)
         return stop or _staff_driver_response(vehicle.driver_id)
+
+
+# ---------------------------------------------------------------------------
+# Task F.5: shared rides and seat bookings (times in answers are New Zealand time)
+#
+# Passengers (logged in, email checked; asking for seats needs a verified account):
+#   GET  trips/?from=&to=&date=&page=        open rides, 20 a page
+#   GET  trips/<id>/                         POST trips/<id>/bookings/ {"seats", "note"}
+#   GET  me/bookings/                        POST me/bookings/<id>/cancel/ {"reason"}   POST me/bookings/<id>/payment/ {"status", "method"}
+# Drivers (own rides only):
+#   GET/POST me/trips/                       GET/PATCH me/trips/<id>/   POST me/trips/<id>/cancel/ {"reason"} | complete/
+#   POST me/trip-bookings/<id>/decision/ {"accept", "reason"} | cancel/ {"reason"} | attendance/ {"status"} | payment/ {"status", "method"}
+# Staff (farmconnect.view to read, farmconnect.edit to cancel; never phone numbers):
+#   GET  staff/trips/?status=&from=&to=&date=   GET staff/trips/<id>/   POST staff/trips/<id>/cancel/ {"reason"}
+# ---------------------------------------------------------------------------
+from django.utils import timezone as dj_timezone  # noqa: E402
+
+from . import trips as tp  # noqa: E402
+from .models import Booking, Trip  # noqa: E402
+
+TRIPS_PER_PAGE = 20
+
+
+def _iso(moment):
+    return dj_timezone.localtime(moment).isoformat() if moment else None
+
+
+def _money(value):
+    return None if value is None else f"{value:.2f}"
+
+
+def _person_short(profile: StudentProfile) -> dict:
+    return {"public_username": profile.public_username, "first_name": profile.first_name}
+
+
+def _my_booking(trip: Trip, profile: StudentProfile | None) -> dict | None:
+    if profile is None:
+        return None
+    rows = list(trip.bookings.filter(passenger=profile).order_by("-requested_at"))
+    booking = next((b for b in rows if b.status in tp.ACTIVE), rows[0] if rows else None)
+    if booking is None:
+        return None
+    return {"id": str(booking.pk), "status": booking.status, "status_label": booking.get_status_display(), "seats": booking.seats}
+
+
+def trip_card(trip: Trip, profile: StudentProfile | None = None) -> dict:
+    vehicle = trip.vehicle  # make, model and colour only: never the plate
+    return {"id": str(trip.pk), "origin": trip.origin_id, "origin_name": trip.origin.name, "destination": trip.destination_id,
+            "destination_name": trip.destination.name, "departs_at": _iso(trip.departs_at), "returns_at": _iso(trip.returns_at),
+            "pickup": trip.pickup, "dropoff": trip.dropoff, "seats_offered": trip.seats_offered, "seats_left": tp.seats_left(trip),
+            "share_per_seat": _money(trip.share_per_seat), "free": trip.share_per_seat is None,
+            "driver": _person_short(trip.driver.student), "car": {"make": vehicle.make, "model": vehicle.model, "colour": vehicle.colour},
+            "job": {"id": str(trip.job_id), "title": trip.job.title} if trip.job_id else None, "notes": trip.notes,
+            "status": trip.status, "status_label": trip.get_status_display(),
+            "my_booking": _my_booking(trip, profile), "is_mine": profile is not None and trip.driver.student_id == profile.pk}
+
+
+def _trip_lite(trip: Trip) -> dict:
+    return {"id": str(trip.pk), "origin_name": trip.origin.name, "destination_name": trip.destination.name,
+            "departs_at": _iso(trip.departs_at), "returns_at": _iso(trip.returns_at), "pickup": trip.pickup, "dropoff": trip.dropoff,
+            "status": trip.status, "status_label": trip.get_status_display()}
+
+
+def _booking_base(booking: Booking) -> dict:
+    return {"id": str(booking.pk), "seats": booking.seats, "status": booking.status, "status_label": booking.get_status_display(),
+            "note": booking.note, "total": _money(booking.total), "share_per_seat": _money(booking.share_per_seat),
+            "payment_status": booking.payment_status, "payment_status_label": booking.get_payment_status_display(),
+            "payment_method": booking.payment_method, "late_cancel": booking.late_cancel, "cancel_reason": booking.cancel_reason,
+            "cancelled_by": booking.cancelled_by, "reject_reason": booking.reject_reason, "requested_at": _iso(booking.requested_at)}
+
+
+def booking_data(booking: Booking) -> dict:
+    """The passenger's view: the driver's phone only while the seat is accepted, until 2 days after the ride."""
+    trip = booking.trip
+    left = tp.has_left(trip)
+    return {**_booking_base(booking), "trip": _trip_lite(trip), "driver": _person_short(trip.driver.student),
+            "car": {"make": trip.vehicle.make, "model": trip.vehicle.model, "colour": trip.vehicle.colour},
+            "contact": tp.contact_for(booking, trip.driver.student),
+            "can_cancel": booking.status in tp.ACTIVE and not left,
+            "can_mark_payment": booking.status in tp.TAKEN and booking.payment_status != Booking.Payment.NOT_NEEDED}
+
+
+def driver_booking(booking: Booking) -> dict:
+    return {**_booking_base(booking), "passenger": _person_short(booking.passenger),
+            "contact": tp.contact_for(booking, booking.passenger)}
+
+
+def driver_trip(trip: Trip, profile: StudentProfile) -> dict:
+    now = dj_timezone.now()
+    bookings = trip.bookings.select_related("passenger", "trip").order_by("requested_at", "pk")
+    return {**trip_card(trip, profile), "vehicle": str(trip.vehicle_id), "cancel_reason": trip.cancel_reason,
+            "can_change": trip.status == Trip.Status.PUBLISHED and not tp.has_left(trip, now),
+            "can_complete": trip.status == Trip.Status.PUBLISHED and tp.has_left(trip, now),
+            "attendance_open": trip.status == Trip.Status.COMPLETED and now <= tp.attendance_until(trip),
+            "bookings": [driver_booking(b) for b in bookings]}
+
+
+def staff_trip(trip: Trip, *, bookings: bool = False) -> dict:
+    student = trip.driver.student
+    data = {**trip_card(trip), "cancel_reason": trip.cancel_reason, "published_at": _iso(trip.published_at),
+            "cancelled_at": _iso(trip.cancelled_at), "completed_at": _iso(trip.completed_at),
+            "driver": {"id": str(trip.driver_id), "student_id": str(student.pk), **_person_short(student)},
+            "seats_taken": tp.seats_taken(trip)}
+    if bookings:  # never phone numbers for staff
+        data["bookings"] = [{**_booking_base(b), "passenger": {"student_id": str(b.passenger_id), **_person_short(b.passenger)}}
+                            for b in trip.bookings.select_related("passenger").order_by("requested_at", "pk")]
+    return data
+
+
+TRIP_ROWS = ("driver__student", "vehicle", "origin", "destination", "job")
+
+
+def _trip_filters(request, rows):
+    """from, to (region ids) and date (YYYY-MM-DD, New Zealand day). Returns (rows, error Response or None)."""
+    for key, field in (("from", "origin_id"), ("to", "destination_id")):
+        value = request.query_params.get(key)
+        if value:
+            if not value.isdigit():
+                return rows, Response({"detail": "Unknown region."}, status=status.HTTP_400_BAD_REQUEST)
+            rows = rows.filter(**{field: int(value)})
+    day = _query_date(request, "date")
+    if day is NO_DATE:
+        return rows, Response({"detail": "Use dates as YYYY-MM-DD."}, status=status.HTTP_400_BAD_REQUEST)
+    if day:
+        from datetime import datetime, time, timedelta
+
+        start = dj_timezone.make_aware(datetime.combine(day, time.min))
+        rows = rows.filter(departs_at__gte=start, departs_at__lt=start + timedelta(days=1))
+    return rows, None
+
+
+class Trips(_JobStudent):
+    def get(self, request):
+        if (stop := self.gate()):
+            return stop
+        tp.expire_pending()
+        rows, stop = _trip_filters(request, tp.bookable_trips().select_related(*TRIP_ROWS))
+        if stop:
+            return stop
+        rows = rows.order_by("departs_at", "pk")
+        count = rows.count()
+        pages = max(1, math.ceil(count / TRIPS_PER_PAGE))
+        try:
+            page = min(max(1, int(request.query_params.get("page") or 1)), pages)
+        except ValueError:
+            page = 1
+        chunk = rows[(page - 1) * TRIPS_PER_PAGE: page * TRIPS_PER_PAGE]
+        return Response({"count": count, "page": page, "pages": pages, "results": [trip_card(t, self.profile) for t in chunk]})
+
+
+class TripDetail(_JobStudent):
+    def get(self, request, pk):
+        if (stop := self.gate()):
+            return stop
+        trip = get_object_or_404(Trip.objects.select_related(*TRIP_ROWS), pk=pk)
+        visible = (trip.status == Trip.Status.PUBLISHED and not tp.has_left(trip)) or trip.driver.student_id == self.profile.pk \
+            or trip.bookings.filter(passenger=self.profile).exists()
+        if not visible:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(trip_card(trip, self.profile))
+
+
+def _ride_errors(fn, *args, ok_status=status.HTTP_200_OK, **kwargs):
+    """Like _run, with the ride conflicts (409) and limits (429)."""
+    try:
+        return fn(*args, **kwargs), None
+    except tp.Conflict as exc:
+        return None, Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+    except tp.TooMany as exc:
+        return None, Response({"detail": str(exc)}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+    except PermissionError as exc:
+        return None, _forbidden(str(exc))
+    except DjangoValidationError as exc:
+        return None, _error(exc)
+
+
+BOOKING_ROWS = ("trip__driver__student", "trip__vehicle", "trip__origin", "trip__destination", "passenger")
+
+
+def _booking_response(pk, *, code=status.HTTP_200_OK) -> Response:
+    return Response(booking_data(Booking.objects.select_related(*BOOKING_ROWS).get(pk=pk)), status=code)
+
+
+class RequestSeats(_JobStudent):
+    def post(self, request, pk):
+        if (stop := self.gate()):
+            return stop
+        trip = get_object_or_404(Trip, pk=pk)
+        booking, stop = _ride_errors(tp.request_seats, self.profile, trip, request.data, actor=request.user)
+        return stop or _booking_response(booking.pk, code=status.HTTP_201_CREATED)
+
+
+class MyBookings(_JobStudent):
+    def get(self, request):
+        if (stop := self.gate()):
+            return stop
+        tp.expire_pending()
+        rows = Booking.objects.filter(passenger=self.profile).select_related(*BOOKING_ROWS).order_by("-trip__departs_at", "-requested_at")
+        return Response([booking_data(b) for b in rows])
+
+
+class CancelMyBooking(_JobStudent):
+    def post(self, request, pk):
+        if (stop := self.gate()):
+            return stop
+        booking = get_object_or_404(Booking, pk=pk, passenger=self.profile)
+        _, stop = _ride_errors(tp.cancel_booking, booking, request.data.get("reason"), by=Booking.By.PASSENGER, actor=request.user)
+        return stop or _booking_response(booking.pk)
+
+
+class MyBookingPayment(_JobStudent):
+    def post(self, request, pk):
+        if (stop := self.gate()):
+            return stop
+        booking = get_object_or_404(Booking, pk=pk, passenger=self.profile)
+        _, stop = _ride_errors(tp.mark_payment, booking, request.data.get("status"), str(request.data.get("method") or ""),
+                               actor=request.user)
+        return stop or _booking_response(booking.pk)
+
+
+class _DriverRides(_JobStudent):
+    """The driver's own rides. Any driver status may read; offering and changing check the driver in the services."""
+
+    def gate(self) -> Response | None:
+        if (stop := super().gate()):
+            return stop
+        self.driver = DriverProfile.objects.filter(student=self.profile).first()
+        if self.driver is None:
+            return _forbidden("Become a driver first (Driving page).")
+        return None
+
+    def trip(self, pk) -> Trip:
+        return get_object_or_404(Trip.objects.select_related(*TRIP_ROWS), pk=pk, driver=self.driver)
+
+    def respond(self, pk, *, code=status.HTTP_200_OK) -> Response:
+        return Response(driver_trip(Trip.objects.select_related(*TRIP_ROWS).get(pk=pk), self.profile), status=code)
+
+
+class MyTrips(_DriverRides):
+    def get(self, request):
+        if (stop := self.gate()):
+            return stop
+        tp.expire_pending()
+        rows = Trip.objects.filter(driver=self.driver).select_related(*TRIP_ROWS).order_by("-departs_at", "pk")
+        return Response([driver_trip(t, self.profile) for t in rows])
+
+    def post(self, request):
+        if (stop := self.gate()):
+            return stop
+        trip, stop = _ride_errors(tp.publish_trip, self.profile, request.data, actor=request.user)
+        return stop or self.respond(trip.pk, code=status.HTTP_201_CREATED)
+
+
+class MyTrip(_DriverRides):
+    def get(self, request, pk):
+        if (stop := self.gate()):
+            return stop
+        tp.expire_pending()
+        return self.respond(self.trip(pk).pk)
+
+    def patch(self, request, pk):
+        if (stop := self.gate()):
+            return stop
+        trip, stop = _ride_errors(tp.change_trip, self.trip(pk), request.data, actor=request.user)
+        return stop or self.respond(trip.pk)
+
+
+class CancelMyTrip(_DriverRides):
+    def post(self, request, pk):
+        if (stop := self.gate()):
+            return stop
+        trip, stop = _ride_errors(tp.cancel_trip, self.trip(pk), request.data.get("reason"), by=Booking.By.DRIVER, actor=request.user)
+        return stop or self.respond(trip.pk)
+
+
+class CompleteMyTrip(_DriverRides):
+    def post(self, request, pk):
+        if (stop := self.gate()):
+            return stop
+        trip, stop = _ride_errors(tp.complete_trip, self.trip(pk), actor=request.user)
+        return stop or self.respond(trip.pk)
+
+
+class _TripBooking(_DriverRides):
+    def booking(self, pk) -> Booking:
+        return get_object_or_404(Booking, pk=pk, trip__driver=self.driver)
+
+
+class TripBookingDecision(_TripBooking):
+    def post(self, request, pk):
+        if (stop := self.gate()):
+            return stop
+        booking = self.booking(pk)
+        _, stop = _ride_errors(tp.decide_booking, booking, request.data.get("accept"), request.data.get("reason"), actor=request.user)
+        return stop or self.respond(booking.trip_id)
+
+
+class TripBookingCancel(_TripBooking):
+    def post(self, request, pk):
+        if (stop := self.gate()):
+            return stop
+        booking = self.booking(pk)
+        _, stop = _ride_errors(tp.cancel_booking, booking, request.data.get("reason"), by=Booking.By.DRIVER, actor=request.user)
+        return stop or self.respond(booking.trip_id)
+
+
+class TripBookingAttendance(_TripBooking):
+    def post(self, request, pk):
+        if (stop := self.gate()):
+            return stop
+        booking = self.booking(pk)
+        _, stop = _ride_errors(tp.set_attendance, booking, str(request.data.get("status") or ""), actor=request.user)
+        return stop or self.respond(booking.trip_id)
+
+
+class TripBookingPayment(_TripBooking):
+    def post(self, request, pk):
+        if (stop := self.gate()):
+            return stop
+        booking = self.booking(pk)
+        _, stop = _ride_errors(tp.mark_payment, booking, request.data.get("status"), str(request.data.get("method") or ""),
+                               actor=request.user)
+        return stop or self.respond(booking.trip_id)
+
+
+class StaffTrips(_Staff):
+    def get(self, request):
+        rows = Trip.objects.select_related(*TRIP_ROWS)
+        wanted = request.query_params.get("status")
+        if wanted:
+            if wanted not in Trip.Status.values:
+                return Response({"detail": "Unknown status."}, status=status.HTTP_400_BAD_REQUEST)
+            rows = rows.filter(status=wanted)
+        rows, stop = _trip_filters(request, rows)
+        if stop:
+            return stop
+        return Response([staff_trip(t) for t in rows.order_by("-departs_at", "pk")[:200]])
+
+
+class StaffTrip(_Staff):
+    def get(self, request, pk):
+        return Response(staff_trip(get_object_or_404(Trip.objects.select_related(*TRIP_ROWS), pk=pk), bookings=True))
+
+
+class StaffCancelTrip(_Staff):
+    permission_actions = {"POST": "edit"}
+
+    def post(self, request, pk):
+        trip = get_object_or_404(Trip, pk=pk)
+        _, stop = _ride_errors(tp.cancel_trip, trip, request.data.get("reason"), by=Booking.By.STAFF, actor=request.user)
+        return stop or Response(staff_trip(Trip.objects.select_related(*TRIP_ROWS).get(pk=pk), bookings=True))

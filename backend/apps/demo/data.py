@@ -154,6 +154,16 @@ STUDENTS = [
     ("Deepa", "Tamang", "under_review"), ("Ekraj", "Magar", "pending_documents"), ("Falgun", "Thapa", "rejected_doc"),
     ("Gaurav", "Karki", "expired"), ("Hira", "Lama", "suspended"), ("Indira", "Poudel", "pending_email"),
 ]
+# Task F.5: six more VERIFIED students (student10..student15) for rides and jobs:
+# (first, last, college index, weekly slots (weekday, start, end), desired weekly hours, preferred region index)
+MORE_STUDENTS = [
+    ("Jamuna", "Adhikari", 1, [(0, "08:00", "16:00"), (1, "08:00", "16:00")], "16", 1),
+    ("Kiran", "Basnet", 2, [(2, "07:30", "15:30"), (5, "08:00", "14:00")], "14", 0),
+    ("Laxmi", "Chhetri", 0, [(3, "09:00", "17:00")], "8", 2),
+    ("Manish", "Dahal", 1, [(4, "08:00", "16:30"), (6, "08:00", "12:00")], "12.5", 1),
+    ("Nabin", "Ghimire", 2, [(0, "12:00", "18:00"), (2, "12:00", "18:00")], "12", 3),
+    ("Ojaswi", "Joshi", 0, [(1, "07:00", "15:00"), (3, "07:00", "15:00"), (5, "07:00", "13:00")], "22", 0),
+]
 
 
 # Task F.2: work regions, and for each approved student: weekly slots (weekday, start, end) and desired hours
@@ -183,15 +193,34 @@ JOBS = [
     (2, "Berry planting (test)", "planting", 40, 20, True, "draft", ""),
     (1, "Avocado pruning (test)", "pruning", -60, 30, True, "closed", "NZ$23.50 an hour"),
 ]
-# (student index, job index, final statuses after "applied")
-APPLICATIONS = [(0, 0, ["under_review", "accepted"]), (1, 1, ["shortlisted"]), (1, 2, ["withdrawn"]), (2, 3, [])]
+# (student number n: email student{n+1}, job index, final statuses after "applied")
+APPLICATIONS = [(0, 0, ["under_review", "accepted"]), (1, 1, ["shortlisted"]), (1, 2, ["withdrawn"]), (2, 3, []),
+                # task F.5: the new verified students
+                (9, 1, []), (10, 2, ["shortlisted"]), (11, 3, ["under_review", "accepted"]), (12, 0, ["shortlisted"])]
 
-# Task F.4: made-up drivers (index into the students with a code; made-up licence numbers and plates)
+# Task F.4: made-up drivers (student number n: email student{n+1}; made-up licence numbers and plates)
 # (student, licence number, approved, car (make, model, year, colour, plate, seats, WoF in days))
 DRIVERS = [
     (0, "ZZ000001", True, ("Toyota", "Corolla", 2015, "Silver", "TEST01", 4, 20)),  # WoF in 20 days: the reminder shows
     (1, "ZZ000002", False, ("Honda", "Fit", 2012, "Blue", "TEST02", 3, 200)),
+    (9, "ZZ000010", True, ("Nissan", "Tiida", 2013, "White", "TEST10", 4, 180)),  # task F.5: a second approved driver
 ]
+
+# Task F.5: rides (times in New Zealand time). Drivers and passengers are student numbers n (email student{n+1}).
+# (driver, from, to, days from today or "soon" (in 8 hours), hour, seats, share per seat or None = free, job index or None,
+#  bookings [(passenger, seats, what happens)], what happens to the ride: "open" | "cancelled" | "completed")
+# Bookings: "accepted", "pending", "late_cancel" (accepted, then the passenger cancels within 12 hours),
+#           "paid_bank" / "completed_not_paid" / "no_show" (on a completed ride)
+TRIPS = [
+    (0, "Auckland", "Te Puke", 5, 6, 3, "25", 0, [(1, 2, "accepted"), (9, 1, "accepted")], "open"),  # full: 3 of 3 seats
+    (9, "Auckland", "Katikati", 4, 7, 4, None, 2, [(10, 1, "accepted"), (11, 1, "pending"), (12, 1, "pending")], "open"),
+    (0, "Tauranga", "Te Puke", 3, 7, 2, None, None, [], "open"),
+    (9, "Auckland", "Te Puke", "soon", None, 3, "20", 1, [(13, 1, "late_cancel"), (14, 1, "accepted")], "open"),
+    (0, "Auckland", "Tauranga", 7, 6, 3, "20", None, [(13, 1, "accepted"), (14, 1, "pending")], "cancelled"),
+    (0, "Auckland", "Tauranga", -5, 6, 3, "20", None,
+     [(1, 1, "paid_bank"), (9, 1, "completed_not_paid"), (10, 1, "no_show")], "completed"),
+]
+TRIP_CANCEL_REASON = "Made-up reason: the car needs a repair."
 
 
 def student_email(n: int) -> str:

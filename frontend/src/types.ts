@@ -795,3 +795,103 @@ export interface DriverNumbers {
   licence_number: string;
   vehicles: { id: string; registration: string }[];
 }
+
+/** FarmConnect carpool trips and seat bookings (task F.5). Times are ISO strings; show them in New Zealand time. */
+export type TripStatus = "published" | "cancelled" | "completed";
+export type BookingStatus = "pending" | "accepted" | "rejected" | "cancelled" | "completed" | "no_show";
+export type PaymentStatus = "not_needed" | "not_paid" | "paid";
+export type PaymentMethod = "" | "cash" | "bank_transfer" | "other";
+export type CancelledBy = "" | "passenger" | "driver" | "staff" | "system";
+
+export interface TripCard {
+  id: string;
+  origin: number;
+  origin_name: string;
+  destination: number;
+  destination_name: string;
+  departs_at: string;
+  returns_at: string | null;
+  pickup: string;
+  dropoff: string;
+  seats_offered: number;
+  seats_left: number;
+  share_per_seat: string | null;
+  free: boolean;
+  driver: { public_username: string | null; first_name: string };
+  car: { make: string; model: string; colour: string };
+  job: { id: string; title: string } | null;
+  notes: string;
+  my_booking: { id: string; status: BookingStatus; status_label: string; seats: number } | null;
+  is_mine: boolean;
+}
+
+export interface TripSearchPage {
+  count: number;
+  page: number;
+  pages: number;
+  results: TripCard[];
+}
+
+export interface TripLite {
+  id: string;
+  origin_name: string;
+  destination_name: string;
+  departs_at: string;
+  returns_at: string | null;
+  pickup: string;
+  dropoff: string;
+  status: TripStatus;
+}
+
+export interface Booking {
+  id: string;
+  trip: TripLite;
+  seats: number;
+  status: BookingStatus;
+  status_label: string;
+  note: string;
+  total: string | null;
+  share_per_seat: string | null;
+  payment_status: PaymentStatus;
+  payment_method: PaymentMethod;
+  late_cancel: boolean;
+  cancel_reason: string;
+  cancelled_by: CancelledBy;
+  reject_reason: string;
+  contact: string | null;
+  driver: { public_username: string | null; first_name: string };
+  requested_at: string;
+}
+
+export interface DriverBooking {
+  id: string;
+  passenger: { public_username: string | null; first_name: string };
+  seats: number;
+  status: BookingStatus;
+  status_label: string;
+  note: string;
+  total: string | null;
+  payment_status: PaymentStatus;
+  payment_method: PaymentMethod;
+  late_cancel: boolean;
+  cancel_reason: string;
+  cancelled_by: CancelledBy;
+  contact: string | null;
+  requested_at: string;
+}
+
+export interface DriverTrip extends TripCard {
+  vehicle: string;
+  status: TripStatus;
+  cancel_reason: string;
+  bookings: DriverBooking[];
+}
+
+/** Staff see trips with their bookings but never phone numbers. */
+export interface StaffTrip extends Omit<TripCard, "my_booking" | "is_mine"> {
+  status: TripStatus;
+  status_label?: string;
+  cancel_reason: string;
+  bookings?: DriverBooking[];
+  accepted_seats?: number;
+}

@@ -431,6 +431,10 @@ def close_account(profile: StudentProfile, *, actor=None) -> StudentProfile:
     from .jobs import withdraw_all_for
 
     withdraw_all_for(profile)
+    # Task F.5: the person's open rides and seats are cancelled
+    from .trips import close_for_account as close_rides
+
+    close_rides(profile)
     # Task F.4: the licence number and number plates are deleted; the driver can no longer drive
     from .drivers import close_for_account
 

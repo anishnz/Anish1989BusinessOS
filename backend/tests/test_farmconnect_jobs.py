@@ -149,6 +149,10 @@ class TestRegionsAndRoutes:
         with schema_context("tenant_b"):
             Region.objects.create(name="Auckland", sort_order=9, work_region=False)
         assert verified[1].get("/api/farmconnect/regions/").json() == [{"id": region.pk, "name": "Te Puke"}]
+        # rides may start anywhere, so ?all=1 also lists active non-work regions (task F.5)
+        names = [r["name"] for r in verified[1].get("/api/farmconnect/regions/?all=1").json()]
+        assert sorted(names) == ["Auckland", "Te Puke"]
+        assert [r["name"] for r in verified[1].get("/api/farmconnect/regions/?all=0").json()] == ["Te Puke"]
 
     def test_a_route_needs_two_different_places_once(self, region):
         from django.db import IntegrityError, transaction

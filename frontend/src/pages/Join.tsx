@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 
 import { api, ApiError } from "../api";
 import type { College } from "../types";
+import { OrchardHills } from "../components/illustrations";
 
 interface SignUpInfo {
   open: boolean;
@@ -57,6 +58,7 @@ export default function Join() {
     return (
       <div className="center">
         <div className="card login" role="status">
+          <div className="fc-banner"><OrchardHills /></div>
           <h1>Check your email</h1>
           <p>{done} The link works for 48 hours. Look in your spam folder too.</p>
           <p className="small"><Link to="/login">Go to log in</Link></p>
@@ -77,6 +79,7 @@ export default function Join() {
   return (
     <div className="center" style={{ alignItems: "flex-start", padding: "24px 16px" }}>
       <form className="card" onSubmit={submit} style={{ maxWidth: 560, width: "100%" }} noValidate>
+        <div className="fc-banner"><OrchardHills /></div>
         <h1>Join Nepal Student FarmConnect NZ</h1>
         <p className="muted">{info.welcome_text}</p>
         {!info.open ? <p className="notice">Sign-up is closed at the moment.</p> : (

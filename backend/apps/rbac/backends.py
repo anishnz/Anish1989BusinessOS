@@ -40,6 +40,8 @@ MODEL_MODULES = {
     "farmconnect.job": "farmconnect",
     "farmconnect.driverprofile": "farmconnect",  # task F.4 (read-only lists; checks are in the staff app)
     "farmconnect.vehicle": "farmconnect",
+    "farmconnect.trip": "farmconnect",  # task F.5 (read-only lists; rides are run in the staff app)
+    "farmconnect.booking": "farmconnect",
 }
 
 DJANGO_ACTIONS = {"view": "view", "add": "create", "change": "edit", "delete": "delete"}

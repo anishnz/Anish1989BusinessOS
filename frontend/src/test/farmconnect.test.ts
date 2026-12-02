@@ -4,6 +4,11 @@ import {
   activeOn, byWeekday, canUpload, exceptionProblem, fieldErrors, fileProblem, fileSize, flaggedCount, hhmm, hoursProblem, hoursText,
   MAX_FILE_BYTES, minutes, nextStep, slotHours, slotProblem, today, tone, weeklyTotal,
 } from "../farmconnect";
+import {
+  BOOKING_LABELS, bookingTone, driverBookingActions, driverTripActions, hasDeparted, isLateCancel, isoToNzLocal, money, nzDateTime,
+  nzLocalToIso, nzOffsetMinutes, passengerActions, PAYMENT_LABELS, seatsLeftText, shareText, TRIP_LABELS, tripProblem, tripSearchQuery,
+  tripTone, type TripForm,
+} from "../farmconnect";
 import type { StudentDocument } from "../types";
 
 const doc = (status: StudentDocument["status"], reason = "") => ({ status, reason }) as StudentDocument;
@@ -392,5 +397,153 @@ describe("FarmConnect drivers and cars (F.4)", () => {
     expect(canUpload(profile)).toBe(true);
     expect(nextStep({ ...profile, status: "pending_documents", status_reason: "",
       documents: [{ kind: "driver_licence", status: "rejected", reason: "Blurry" }] as unknown as StudentDocument[] })).toMatch(/Upload a photo/);
+  });
+});
+
+describe("FarmConnect rides (F.5)", () => {
+  it("turns New Zealand times into UTC in summer and winter", () => {
+    // Summer (NZDT, UTC+13): 7:30 am on 15 Jan 2027 is 18:30 the day before in UTC.
+    expect(nzLocalToIso("2027-01-15", "07:30")).toBe("2027-01-14T18:30:00.000Z");
+    // Winter (NZST, UTC+12): 7:30 am on 15 Jul 2027 is 19:30 the day before in UTC.
+    expect(nzLocalToIso("2027-07-15", "07:30")).toBe("2027-07-14T19:30:00.000Z");
+    // Just after the change back to standard time (first Sunday of April 2027 is 4 Apr).
+    expect(nzLocalToIso("2027-04-04", "12:00")).toBe("2027-04-04T00:00:00.000Z");
+    // Just after the change to daylight time (last Sunday of September 2027 is 26 Sep).
+    expect(nzLocalToIso("2027-09-26", "12:00")).toBe("2027-09-25T23:00:00.000Z");
+    // Times close to the change need the second correction: 1 am on 4 Apr 2027 is still daylight time (UTC+13) ...
+    expect(nzLocalToIso("2027-04-04", "01:00")).toBe("2027-04-03T12:00:00.000Z");
+    // ... and 11 pm on 25 Sep 2027 is still standard time (UTC+12), just before daylight time starts.
+    expect(nzLocalToIso("2027-09-25", "23:00")).toBe("2027-09-25T11:00:00.000Z");
+    expect(nzLocalToIso("2027-01-15", "")).toBe("");
+    expect(nzLocalToIso("15/01/2027", "07:30")).toBe("");
+    expect(nzLocalToIso("2027-01-15", "7:30")).toBe("");
+  });
+
+  it("reads NZ offsets and turns UTC back into NZ form values", () => {
+    expect(nzOffsetMinutes(new Date("2027-01-15T00:00:00Z"))).toBe(780);
+    expect(nzOffsetMinutes(new Date("2027-07-15T00:00:00Z"))).toBe(720);
+    expect(isoToNzLocal("2027-01-14T18:30:00.000Z")).toEqual({ date: "2027-01-15", time: "07:30" });
+    expect(isoToNzLocal("2027-07-14T19:05:00Z")).toEqual({ date: "2027-07-15", time: "07:05" });
+    expect(isoToNzLocal(null)).toEqual({ date: "", time: "" });
+    for (const [d, t] of [["2027-03-01", "23:45"], ["2027-08-31", "00:15"], ["2026-12-25", "12:00"]]) {
+      expect(isoToNzLocal(nzLocalToIso(d, t))).toEqual({ date: d, time: t });
+    }
+  });
+
+  it("shows times in New Zealand time", () => {
+    const text = nzDateTime("2027-01-14T18:30:00Z");
+    expect(text).toContain("15");
+    expect(text).toContain("Jan");
+    expect(text).toContain("2027");
+    expect(text).toMatch(/7:30\s?am/);
+    expect(nzDateTime("2027-07-15T03:00:00Z")).toMatch(/3:00\s?pm/);
+    expect(nzDateTime(null)).toBe("–");
+  });
+
+  it("writes seats and money", () => {
+    expect(seatsLeftText(0)).toBe("No seats left");
+    expect(seatsLeftText(-1)).toBe("No seats left");
+    expect(seatsLeftText(1)).toBe("1 seat left");
+    expect(seatsLeftText(3)).toBe("3 seats left");
+    expect(money("25.00")).toBe("NZ$25");
+    expect(money("12.5")).toBe("NZ$12.50");
+    expect(shareText(null)).toBe("Free");
+    expect(shareText("")).toBe("Free");
+    expect(shareText("25.00")).toBe("NZ$25 per seat");
+    expect(shareText("25.00", 1)).toBe("NZ$25 per seat");
+    expect(shareText("12.50", 2)).toBe("NZ$12.50 per seat (NZ$25 for 2 seats)");
+    expect(shareText("10", 3)).toBe("NZ$10 per seat (NZ$30 for 3 seats)");
+  });
+
+  it("knows a late cancel and a departed trip", () => {
+    const now = new Date("2027-01-10T00:00:00Z");
+    expect(isLateCancel("accepted", "2027-01-10T11:59:00Z", now)).toBe(true);
+    expect(isLateCancel("accepted", "2027-01-10T12:00:00Z", now)).toBe(false);
+    expect(isLateCancel("accepted", "2027-01-11T00:00:00Z", now)).toBe(false);
+    expect(isLateCancel("pending", "2027-01-10T01:00:00Z", now)).toBe(false);
+    expect(hasDeparted("2027-01-10T00:00:00Z", now)).toBe(true);
+    expect(hasDeparted("2027-01-10T00:01:00Z", now)).toBe(false);
+  });
+
+  it("shows the right passenger actions", () => {
+    expect(passengerActions({ status: "pending", payment_status: "not_paid" })).toEqual(["cancel"]);
+    expect(passengerActions({ status: "accepted", payment_status: "not_paid" })).toEqual(["cancel", "payment"]);
+    expect(passengerActions({ status: "accepted", payment_status: "not_needed" })).toEqual(["cancel"]);
+    expect(passengerActions({ status: "completed", payment_status: "paid" })).toEqual(["payment"]);
+    expect(passengerActions({ status: "no_show", payment_status: "not_paid" })).toEqual([]);
+    expect(passengerActions({ status: "rejected", payment_status: "not_paid" })).toEqual([]);
+    expect(passengerActions({ status: "cancelled", payment_status: "not_paid" })).toEqual([]);
+  });
+
+  it("shows the right driver actions", () => {
+    const now = new Date("2027-01-10T00:00:00Z");
+    const future = { status: "published" as const, departs_at: "2027-01-12T00:00:00Z" };
+    const gone = { status: "published" as const, departs_at: "2027-01-09T00:00:00Z" };
+    const done = { status: "completed" as const, departs_at: "2027-01-09T00:00:00Z" };
+    expect(driverBookingActions({ status: "pending", payment_status: "not_paid" }, future, now)).toEqual(["decide"]);
+    expect(driverBookingActions({ status: "pending", payment_status: "not_paid" }, gone, now)).toEqual([]);
+    expect(driverBookingActions({ status: "pending", payment_status: "not_paid" }, { ...future, status: "cancelled" }, now)).toEqual([]);
+    expect(driverBookingActions({ status: "accepted", payment_status: "not_paid" }, future, now)).toEqual(["cancel", "payment"]);
+    expect(driverBookingActions({ status: "accepted", payment_status: "not_needed" }, future, now)).toEqual(["cancel"]);
+    expect(driverBookingActions({ status: "completed", payment_status: "paid" }, done, now)).toEqual(["attendance", "payment"]);
+    expect(driverBookingActions({ status: "no_show", payment_status: "not_paid" }, done, now)).toEqual(["attendance"]);
+    expect(driverBookingActions({ status: "rejected", payment_status: "not_paid" }, done, now)).toEqual([]);
+    // Came / did not come only after the driver marks the ride as done.
+    expect(driverBookingActions({ status: "completed", payment_status: "paid" }, gone, now)).toEqual(["payment"]);
+    expect(driverTripActions(future, now)).toEqual(["edit", "cancel"]);
+    expect(driverTripActions(gone, now)).toEqual(["complete"]);
+    expect(driverTripActions(done, now)).toEqual([]);
+    expect(driverTripActions({ ...future, status: "cancelled" }, now)).toEqual([]);
+  });
+
+  it("checks the trip form", () => {
+    const now = new Date("2027-01-10T00:00:00Z"); // 1 pm on 10 Jan in NZ
+    const ok: TripForm = {
+      origin: "1", destination: "2", date: "2027-01-15", time: "07:30", return_date: "", return_time: "", pickup: "Britomart",
+      dropoff: "Orchard gate", vehicle: "car1", seats: "3", free: false, share: "25", job: "", notes: "",
+    };
+    expect(tripProblem(ok, 4, now)).toBe("");
+    expect(tripProblem({ ...ok, free: true, share: "" }, 4, now)).toBe("");
+    expect(tripProblem({ ...ok, origin: "" }, 4, now)).toContain("where the ride starts");
+    expect(tripProblem({ ...ok, destination: "1" }, 4, now)).toContain("different");
+    expect(tripProblem({ ...ok, time: "" }, 4, now)).toContain("date and time");
+    expect(tripProblem({ ...ok, date: "2027-01-10", time: "12:59" }, 4, now)).toContain("future");
+    expect(tripProblem({ ...ok, date: "2027-01-10", time: "13:01" }, 4, now)).toBe("");
+    expect(tripProblem({ ...ok, date: "2027-03-12" }, 4, now)).toContain("60 days");
+    expect(tripProblem({ ...ok, return_date: "2027-01-15", return_time: "" }, 4, now)).toContain("both");
+    expect(tripProblem({ ...ok, return_date: "2027-01-15", return_time: "07:30" }, 4, now)).toContain("after you leave");
+    expect(tripProblem({ ...ok, return_date: "2027-01-15", return_time: "18:00" }, 4, now)).toBe("");
+    expect(tripProblem({ ...ok, return_date: "2027-01-18", return_time: "08:00" }, 4, now)).toContain("3 days");
+    expect(tripProblem({ ...ok, pickup: "  " }, 4, now)).toContain("pick up");
+    expect(tripProblem({ ...ok, vehicle: "" }, 4, now)).toContain("car");
+    expect(tripProblem({ ...ok, seats: "0" }, 4, now)).toContain("at least 1");
+    expect(tripProblem({ ...ok, seats: "1.5" }, 4, now)).toContain("at least 1");
+    expect(tripProblem({ ...ok, seats: "4" }, 4, now)).toBe("");
+    expect(tripProblem({ ...ok, seats: "5" }, 4, now)).toBe("This car has 4 passenger seats.");
+    expect(tripProblem({ ...ok, seats: "2" }, 1, now)).toBe("This car has 1 passenger seat.");
+    expect(tripProblem({ ...ok, seats: "9" }, null, now)).toBe("");
+    expect(tripProblem({ ...ok, share: "" }, 4, now)).toContain("share");
+    expect(tripProblem({ ...ok, share: "0" }, 4, now)).toContain("share");
+    expect(tripProblem({ ...ok, share: "200" }, 4, now)).toBe("");
+    expect(tripProblem({ ...ok, share: "200.5" }, 4, now)).toContain("200");
+  });
+
+  it("builds the ride search query", () => {
+    expect(tripSearchQuery({})).toBe("");
+    expect(tripSearchQuery({ from: "1", to: "", date: "2027-01-15", page: 1 })).toBe("?from=1&date=2027-01-15");
+    expect(tripSearchQuery({ to: "3", page: 2 })).toBe("?to=3&page=2");
+  });
+
+  it("labels and colours", () => {
+    expect(TRIP_LABELS.published).toBe("Published");
+    expect(BOOKING_LABELS.pending).toBe("Waiting for the driver");
+    expect(BOOKING_LABELS.no_show).toBe("Did not come");
+    expect(PAYMENT_LABELS.not_needed).toBe("Free ride");
+    expect(bookingTone("accepted")).toBe("ok");
+    expect(bookingTone("completed")).toBe("ok");
+    expect(bookingTone("pending")).toBe("needs");
+    expect(bookingTone("rejected")).toBe("");
+    expect(tripTone("published")).toBe("ok");
+    expect(tripTone("cancelled")).toBe("");
   });
 });

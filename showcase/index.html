@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FarmConnect · Anish1989 Business OS</title>
+<meta name="description" content="FarmConnect: farm jobs and shared rides for Nepali students in New Zealand. Part of Anish1989 Business OS.">
+<meta property="og:title" content="FarmConnect · Anish1989 Business OS">
+<meta property="og:description" content="Farm jobs and shared rides for Nepali students in New Zealand.">
+<meta property="og:image" content="media/poster.jpg">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f6f5c'/%3E%3Cpath d='M4 24c6-6 12-6 24-2v6H4z' fill='%23a8d5ba'/%3E%3Ccircle cx='23' cy='9' r='4' fill='%23f2c45c'/%3E%3C/svg%3E">
+<style>
+/* Layout: a centred column; phone screens sit in a scrollable row; everything stacks on phones. */
+:root {
+  --bg: #eef4ef; --surface: #ffffff; --ink: #18261f; --muted: #54665c; --line: #d3ded6;
+  --accent: #1f6f5c; --accent-ink: #ffffff; --sun: #f2c45c; --soft: #dfece4;
+  --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111814; --surface: #18211c; --ink: #e4ece6; --muted: #9aada2; --line: #2a3630;
+    --accent: #6fc3a8; --accent-ink: #0d1411; --soft: #1d2a23; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 var(--font); }
+.wrap { max-width: 1080px; margin: 0 auto; padding-block: 0 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header.hero { padding-block: calc(env(safe-area-inset-top, 0px) + 48px) 32px; display: grid; gap: 18px; }
+.eyebrow { font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+h1 { font-size: clamp(2.2rem, 6vw, 3.6rem); line-height: 1.05; margin: 0; letter-spacing: -0.02em; text-wrap: balance; }
+h2 { font-size: 1.6rem; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+h3 { font-size: 1.05rem; margin: 0; }
+p { margin: 0; max-width: 66ch; }
+.lead { font-size: 1.2rem; color: var(--muted); }
+.hills { width: 100%; height: auto; border-radius: 18px; display: block; }
+section { display: grid; gap: 18px; margin-top: 56px; }
+video { width: 100%; height: auto; border-radius: 16px; background: #000; display: block; border: 1px solid var(--line); }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: grid; gap: 6px; align-content: start; }
+.card p { color: var(--muted); font-size: 15px; }
+.phones { display: flex; gap: 18px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 10px; }
+.phones figure { margin: 0; flex: 0 0 220px; scroll-snap-align: start; display: grid; gap: 8px; }
+.phones img { width: 220px; height: auto; border-radius: 22px; border: 6px solid #1c201e; display: block; }
+.phones figcaption { font-size: 14px; color: var(--muted); }
+.wide img { width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--line); display: block; }
+ol { margin: 0; padding-left: 1.3em; display: grid; gap: 8px; max-width: 72ch; }
+code { font: 14px ui-monospace, "Cascadia Mono", Consolas, monospace; background: var(--soft); padding: 2px 6px; border-radius: 5px; overflow-wrap: anywhere; }
+.note { background: var(--soft); border-radius: 12px; padding: 14px 16px; font-size: 15px; color: var(--ink); }
+.status { display: grid; gap: 6px; }
+.row { display: flex; gap: 10px; }
+.tick { color: var(--accent); font-weight: 700; }
+footer { margin-top: 64px; font-size: 14px; color: var(--muted); display: grid; gap: 6px; }
+a { color: var(--accent); }
+a:focus-visible, video:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <svg class="hills" viewBox="0 0 1000 220" role="img" aria-label="Orchard hills with kiwifruit vines">
+      <rect width="1000" height="220" fill="#dcefe6"/>
+      <circle cx="840" cy="58" r="40" fill="#f2c45c"/>
+      <path d="M0 120 C180 70 330 110 470 100 C640 88 780 60 1000 92 V220 H0Z" fill="#a8d5ba"/>
+      <path d="M0 160 C200 120 380 150 560 140 C720 130 860 110 1000 130 V220 H0Z" fill="#7bb98d"/>
+      <path d="M0 196 C220 176 460 190 680 184 C820 180 920 172 1000 176 V220 H0Z" fill="#5b9a71"/>
+      <g fill="#3f8a53"><ellipse cx="610" cy="128" rx="36" ry="12"/><ellipse cx="690" cy="126" rx="36" ry="12"/><ellipse cx="770" cy="124" rx="36" ry="12"/><ellipse cx="850" cy="122" rx="36" ry="12"/></g>
+      <g stroke="#6b4a2e" stroke-width="5"><line x1="586" y1="132" x2="586" y2="170"/><line x1="666" y1="130" x2="666" y2="168"/><line x1="746" y1="128" x2="746" y2="166"/><line x1="826" y1="126" x2="826" y2="164"/><line x1="882" y1="124" x2="882" y2="162"/></g>
+      <g fill="#8a5a33"><circle cx="600" cy="140" r="4"/><circle cx="620" cy="141" r="4"/><circle cx="680" cy="138" r="4"/><circle cx="700" cy="139" r="4"/><circle cx="760" cy="136" r="4"/><circle cx="780" cy="137" r="4"/><circle cx="840" cy="134" r="4"/><circle cx="860" cy="135" r="4"/></g>
+      <g transform="translate(150 150)"><rect x="0" y="10" width="92" height="26" rx="10" fill="#2f6fd0"/><path d="M14 10 L28 -6 H64 L78 10Z" fill="#2f6fd0"/><path d="M30 8 L38 -2 H60 L68 8Z" fill="#cfe3ff"/><circle cx="22" cy="38" r="9" fill="#1c201e"/><circle cx="72" cy="38" r="9" fill="#1c201e"/></g>
+    </svg>
+    <span class="eyebrow">Anish1989 Business OS · Auckland, New Zealand</span>
+    <h1>FarmConnect</h1>
+    <p class="lead">A free community for Nepali students in New Zealand: verified accounts, farm jobs around Tauranga, and shared rides to work with checked student drivers.</p>
+  </header>
+
+  <section aria-labelledby="watch">
+    <h2 id="watch">Watch how it works</h2>
+    <video controls preload="metadata" poster="media/poster.jpg" playsinline>
+      <source src="media/farmconnect-walkthrough.mp4" type="video/mp4">
+      Your browser cannot play this video. <a href="media/farmconnect-walkthrough.mp4">Open the video file</a>.
+    </video>
+    <p class="note">The video and pictures use made-up test data. Every name, student, farm, licence and plate is invented.</p>
+  </section>
+
+  <section aria-labelledby="what">
+    <h2 id="what">What students and staff can do</h2>
+    <div class="cards">
+      <div class="card"><h3>Verified accounts</h3><p>Sign up, check your email, upload a student ID. Staff check it; IDs are encrypted and never public.</p></div>
+      <div class="card"><h3>Availability and hours</h3><p>Weekly times, exam weeks and holidays. Staff record scheduled and actual hours; students can flag a wrong entry.</p></div>
+      <div class="card"><h3>Farm jobs</h3><p>Search jobs by region, type of work and dates, and apply. Pay is shown as the farm told us, never as a promise.</p></div>
+      <div class="card"><h3>Checked drivers</h3><p>Full NZ licence, licence photo and car details checked by staff. Reminders before licence, rego or WoF run out.</p></div>
+      <div class="card"><h3>Shared rides</h3><p>Ask for 1 to 3 seats; the driver accepts. No overbooking. Phone numbers are shared only after acceptance.</p></div>
+      <div class="card"><h3>No money handled</h3><p>Rides are free or have a share per seat agreed with the driver. FarmConnect only records "paid" or "not paid".</p></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="screens">
+    <h2 id="screens">On a phone</h2>
+    <div class="phones" tabindex="0" aria-label="Phone screens, scroll sideways">
+      <figure><img src="media/home.jpg" alt="Student home with the Verified badge" loading="lazy" width="390" height="844"><figcaption>Student home</figcaption></figure>
+      <figure><img src="media/jobs.jpg" alt="Farm jobs search" loading="lazy" width="390" height="844"><figcaption>Farm jobs</figcaption></figure>
+      <figure><img src="media/driving.jpg" alt="Driver page with licence and car" loading="lazy" width="390" height="844"><figcaption>Becoming a driver</figcaption></figure>
+      <figure><img src="media/rides.jpg" alt="Ride search with seats left" loading="lazy" width="390" height="844"><figcaption>Find a ride</figcaption></figure>
+      <figure><img src="media/driver.jpg" alt="Driver accepting seat requests" loading="lazy" width="390" height="844"><figcaption>Driver accepts</figcaption></figure>
+      <figure><img src="media/my-rides.jpg" alt="My rides with paid and accepted seats" loading="lazy" width="390" height="844"><figcaption>My rides</figcaption></figure>
+    </div>
+    <div class="wide"><img src="media/staff-trips.jpg" alt="Staff view of all trips" loading="lazy" width="1280" height="800"></div>
+  </section>
+
+  <section aria-labelledby="run">
+    <h2 id="run">Try it on your own computer</h2>
+    <p>The working system (Django, PostgreSQL, Redis and background workers) runs with Docker. This page is only a showcase.</p>
+    <ol>
+      <li>Get the code from GitHub and install Docker Desktop.</li>
+      <li>In the project folder, double-click <code>start.cmd</code> (Windows) or run <code>./start.sh</code>.</li>
+      <li>Run <code>docker compose exec web python manage.py migrate_schemas</code>.</li>
+      <li>Add your own <code>DEMO_PASSWORD=...</code> line to <code>.env</code>, then run <code>docker compose exec web python manage.py install_test_data</code>.</li>
+      <li>Open <code>http://test-farmconnect.localhost:8000/app/login</code> and log in as <code>student1@farmconnect-test.example.com</code> (student) or <code>roleasbusinessowner@anish1989.com.np</code> (staff), with your DEMO_PASSWORD.</li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="done">
+    <h2 id="done">Status</h2>
+    <div class="status">
+      <div class="row"><span class="tick">✓</span><span>Accounts and student ID checks</span></div>
+      <div class="row"><span class="tick">✓</span><span>Availability and hours</span></div>
+      <div class="row"><span class="tick">✓</span><span>Farms, farm jobs and applications</span></div>
+      <div class="row"><span class="tick">✓</span><span>Drivers and cars</span></div>
+      <div class="row"><span class="tick">✓</span><span>Rides and seat bookings</span></div>
+    </div>
+    <p>Planned later: ratings and moderation, announcements and group links, admin reports.</p>
+  </section>
+
+  <footer>
+    <span>FarmConnect does not promise jobs, hours, pay or visa outcomes, does not handle money, and does not guarantee any ride. Check your own visa conditions with Immigration New Zealand.</span>
+    <span>Anish1989 Business OS · last updated 3 December 2026</span>
+  </footer>
+</div>
+</body>
+</html>

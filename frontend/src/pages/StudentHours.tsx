@@ -5,6 +5,7 @@ import { api, when } from "../api";
 import { useData } from "../components/useData";
 import { hoursText, HOURS_NOTICE } from "../farmconnect";
 import type { HoursList, HoursRecord } from "../types";
+import { CalendarClock, PageHero } from "../components/illustrations";
 
 /** A student's scheduled and actual work hours, entered by staff (task F.2). Read only, with a "This looks wrong" flag. */
 export default function StudentHours() {
@@ -39,7 +40,9 @@ export default function StudentHours() {
   return (
     <div className="grid" style={{ maxWidth: 820 }}>
       <p className="small"><Link to="/student">← My account</Link></p>
-      <h1 style={{ margin: 0 }}>My hours</h1>
+      <PageHero title="My hours" art={<CalendarClock />}>
+        <p>The hours staff planned and recorded for you.</p>
+      </PageHero>
       <p className="notice" style={{ margin: 0 }}>{HOURS_NOTICE}</p>
       <p className="muted small" style={{ margin: 0 }}>The FarmConnect team enters these hours. If an entry looks wrong, tell us.</p>
       {problem && <p className="error" role="alert">{problem}</p>}

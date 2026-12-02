@@ -8,6 +8,7 @@ import {
   type VehicleForm,
 } from "../farmconnect";
 import type { DriverMe, StudentProfile, VehicleMe } from "../types";
+import { CarOnRoad, PageHero } from "../components/illustrations";
 
 const EMPTY_CAR: VehicleForm = {
   make: "", model: "", year: "", colour: "", registration: "", passenger_seats: "", rego_expires: "", wof_expires: "", insured: false,
@@ -145,7 +146,9 @@ export default function StudentDriving() {
   return (
     <div className="grid" style={{ maxWidth: 900 }}>
       <p className="small"><Link to="/student">← My account</Link></p>
-      <h1 style={{ margin: 0 }}>Driving</h1>
+      <PageHero title="Driving" tone="sky" art={<CarOnRoad />}>
+        <p>Offer rides to other students once your licence and car are checked.</p>
+      </PageHero>
       <p className="notice" style={{ margin: 0 }}>{DRIVER_NOTICE}</p>
       {problem && <p className="error" role="alert">{problem}</p>}
       {saved && <p className="muted" role="status">{saved}</p>}
@@ -163,7 +166,7 @@ export default function StudentDriving() {
           {driver.reason && <p><strong>Reason:</strong> {driver.reason}</p>}
           <p><Expiry date={driver.licence_expires} label="Licence" /></p>
           {driver.can_publish_trips ? (
-            <p className="muted" style={{ marginBottom: 0 }}>You can offer rides.</p>
+            <p className="muted" style={{ marginBottom: 0 }}>You can offer rides. <Link to="/student/trips">Go to My trips</Link></p>
           ) : (
             <>
               <p style={{ marginBottom: 4 }}>Before you can offer rides:</p>

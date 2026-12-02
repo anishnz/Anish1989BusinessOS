@@ -6,6 +6,7 @@ import { useAuth } from "../auth";
 import { useData } from "../components/useData";
 import { canUpload, fileProblem, fileSize, nextStep, tone } from "../farmconnect";
 import type { College, StudentProfile } from "../types";
+import { PageHero, Students } from "../components/illustrations";
 
 const EDITABLE = ["first_name", "middle_name", "last_name", "nz_mobile", "whatsapp", "telegram", "college", "course", "study_ends"] as const;
 type Editable = (typeof EDITABLE)[number];
@@ -89,10 +90,10 @@ export default function StudentHome() {
 
   return (
     <div className="grid" style={{ maxWidth: 820 }}>
-      <div className="row">
-        <h1 style={{ marginRight: "auto" }}>My FarmConnect account</h1>
-        <span className={`pill ${tone(data.status)}`}>{data.status === "approved" ? "✓ Verified" : data.status_label}</span>
-      </div>
+      <PageHero title="My FarmConnect account" art={<Students />}>
+        <p>Hello{data.first_name ? `, ${data.first_name}` : ""}. Find farm work and rides with other students.</p>
+        <p><span className={`pill ${tone(data.status)}`}>{data.status === "approved" ? "✓ Verified" : data.status_label}</span></p>
+      </PageHero>
       <p className="notice" style={{ margin: 0 }}>{nextStep(data)}</p>
       {data.status === "pending_email" && (
         <p><button disabled={busy} onClick={() => run(async () => { await api("/api/farmconnect/me/resend-verification/", { method: "POST" }); return data; }, "We sent the email again.")}>Send the email again</button></p>
@@ -114,6 +115,8 @@ export default function StudentHome() {
           <Link to="/jobs" className="button">Farm jobs</Link>
           <Link to="/student/applications" className="button">My applications</Link>
           <Link to="/student/driving" className="button">Driving</Link>
+          <Link to="/rides" className="button">Rides</Link>
+          <Link to="/student/bookings" className="button">My rides</Link>
         </p>
         {data.status !== "approved" && <p className="muted small">You can set your availability after your account is verified.</p>}
       </div>

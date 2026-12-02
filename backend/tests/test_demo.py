@@ -6,6 +6,8 @@ Super Admin can open the page.
 """
 from datetime import timedelta
 
+from decimal import Decimal
+
 import pytest
 from django.core.exceptions import ValidationError
 from django.utils import timezone
@@ -307,20 +309,29 @@ def test_farmconnect_test_business(demo_password, settings, tmp_path, monkeypatc
     with schema_context("test_farmconnect"):
         assert College.objects.count() == 3
         statuses = sorted(StudentProfile.objects.values_list("status", flat=True))
-        assert statuses == sorted(["approved", "approved", "under_review", "under_review", "pending_documents", "pending_documents",
-                                   "expired", "suspended", "pending_email"])
+        assert statuses == sorted(["approved"] * 8 + ["under_review", "under_review", "pending_documents", "pending_documents",
+                                                     "expired", "suspended", "pending_email"])  # task F.5: six more verified students
+        emails = sorted(StudentProfile.objects.values_list("user__email", flat=True))
+        assert emails == sorted(f"student{n}@farmconnect-test.example.com" for n in range(1, 16))
+        assert StudentProfile.objects.get(user__email="student10@farmconnect-test.example.com").status == "approved"
+        assert StudentProfile.objects.values("college").distinct().count() == 3
         assert all(p.user.email.endswith(".example.com") for p in StudentProfile.objects.select_related("user"))
         assert not StudentProfile.objects.exclude(status="pending_email").filter(public_username__isnull=True).exists()
-        # Task F.2: regions, and availability and hours only for the two verified students
+        # Task F.2: regions; availability for every verified student; an exam week and hours for the first two
         from apps.farmconnect.models import Availability, AvailabilityException, Region, WorkHoursRecord
+
+        def student(n):  # student{n+1}@...
+            return StudentProfile.objects.get(user__email=f"student{n + 1}@farmconnect-test.example.com")
 
         assert list(Region.objects.filter(work_region=True).values_list("name", flat=True)) == ["Tauranga", "Te Puke", "Katikati", "Matamata"]
         verified = set(StudentProfile.objects.filter(status="approved").values_list("pk", flat=True))
-        assert set(Availability.objects.values_list("student", flat=True)) == verified and Availability.objects.count() == 7
-        assert set(AvailabilityException.objects.values_list("student", flat=True)) == verified
+        assert set(Availability.objects.values_list("student", flat=True)) == verified and Availability.objects.count() == 19
+        first_two = {student(0).pk, student(1).pk}
+        assert set(AvailabilityException.objects.values_list("student", flat=True)) == first_two
+        assert set(WorkHoursRecord.objects.values_list("student", flat=True)) == first_two
         assert WorkHoursRecord.objects.count() == 21 and WorkHoursRecord.objects.filter(flagged=True).count() == 2  # one each
         assert not WorkHoursRecord.objects.filter(actual_hours__isnull=True).exists()
-        assert StudentProfile.objects.filter(status="approved", desired_weekly_hours__isnull=False, preferred_region__isnull=False).count() == 2
+        assert StudentProfile.objects.filter(status="approved", desired_weekly_hours__isnull=False, preferred_region__isnull=False).count() == 8
         # Task F.3: a trip-only region, routes, farms, jobs and applications in several steps
         from apps.farmconnect import jobs as jb
         from apps.farmconnect.models import ApplicationEvent, Farm, Job, JobApplication, Route
@@ -331,16 +342,20 @@ def test_farmconnect_test_business(demo_password, settings, tmp_path, monkeypatc
         assert not Farm.objects.exclude(contact_phone="").exists()  # no phone numbers: they could belong to real people
         assert sorted(Job.objects.values_list("status", flat=True)) == ["closed", "draft", "published", "published", "published", "published"]
         assert jb.open_jobs().count() == 4 and Job.objects.filter(status="published", verified_only=False).count() == 2
-        assert sorted(JobApplication.objects.values_list("status", flat=True)) == ["accepted", "applied", "shortlisted", "withdrawn"]
-        accepted = JobApplication.objects.get(status="accepted")
+        assert sorted(JobApplication.objects.values_list("status", flat=True)) == [
+            "accepted", "accepted", "applied", "applied", "shortlisted", "shortlisted", "shortlisted", "withdrawn"]
+        accepted = JobApplication.objects.get(status="accepted", student=student(0))
         assert list(accepted.events.values_list("to_status", flat=True)) == ["applied", "under_review", "accepted"]
-        assert JobApplication.objects.get(status="applied").student.status == "under_review"
-        assert ApplicationEvent.objects.count() == 8  # 3 + 2 + 2 + 1
+        assert JobApplication.objects.get(status="applied", student=student(2)).student.status == "under_review"
+        assert JobApplication.objects.get(status="accepted", student=student(11)).student_was_verified is True
+        assert set(JobApplication.objects.filter(student__in=[student(n) for n in range(9, 13)]).values_list("status", flat=True)) == {
+            "applied", "shortlisted", "accepted"}
+        assert ApplicationEvent.objects.count() == 16  # 3 + 2 + 2 + 1, and 1 + 2 + 3 + 2 for the new students
         # Task F.4: an approved driver with a checked car (WoF due in 20 days), and a driver and car waiting for a check
         from apps.farmconnect import drivers as dv
         from apps.farmconnect.models import DriverProfile, StudentDocument, Vehicle
 
-        first, second = StudentProfile.objects.order_by("student_code").exclude(student_code=None)[:2]
+        first, second = student(0), student(1)
         driver = DriverProfile.objects.get(student=first)
         assert driver.status == "approved" and dv.can_publish_trips(driver) and dv.licence_number(driver) == "ZZ000001"
         car = Vehicle.objects.get(driver=driver)
@@ -348,10 +363,51 @@ def test_farmconnect_test_business(demo_password, settings, tmp_path, monkeypatc
         waiting = DriverProfile.objects.get(student=second)
         assert waiting.status == "under_review" and Vehicle.objects.get(driver=waiting).status == "under_review"
         assert not dv.can_publish_trips(waiting)
-        assert StudentDocument.objects.filter(kind="driver_licence").count() == 2
-        assert DriverProfile.objects.count() == 2 and first.status == second.status == "approved"  # student accounts untouched
+        third = DriverProfile.objects.get(student=student(9))  # task F.5: a second approved driver
+        assert third.status == "approved" and dv.can_publish_trips(third) and dv.licence_number(third) == "ZZ000010"
+        assert dv.registration(Vehicle.objects.get(driver=third)) == "TEST10"
+        assert StudentDocument.objects.filter(kind="driver_licence").count() == 3
+        assert DriverProfile.objects.count() == 3 and first.status == second.status == "approved"  # student accounts untouched
         assert WorkHoursRecord.objects.filter(job=accepted.job, student=accepted.student).count() == 1
+        # Task F.5: the full picture of rides
+        from apps.farmconnect import trips as tp
+        from apps.farmconnect.models import Booking, Trip
+
+        def ride(driver_n, destination, status):
+            return Trip.objects.get(driver__student=student(driver_n), destination__name=destination, status=status)
+
+        def seats(trip):
+            return sorted((b.passenger.user.email.split("@")[0], b.seats, b.status, b.payment_status) for b in trip.bookings.all())
+
+        assert Trip.objects.count() == 6 and sorted(Trip.objects.values_list("status", flat=True)) == [
+            "cancelled", "completed", "published", "published", "published", "published"]
+        full = Trip.objects.get(driver__student=student(0), destination__name="Te Puke", origin__name="Auckland")
+        assert full.status == "published" and full.share_per_seat == Decimal("25") and full.job is not None and tp.seats_left(full) == 0
+        assert seats(full) == [("student10", 1, "accepted", "not_paid"), ("student2", 2, "accepted", "not_paid")]
+        assert Booking.objects.get(trip=full, seats=2).total == Decimal("50")
+        free = ride(9, "Katikati", "published")
+        assert free.share_per_seat is None and free.job.farm.region.name == "Katikati"
+        assert seats(free) == [("student11", 1, "accepted", "not_needed"), ("student12", 1, "pending", "not_needed"),
+                               ("student13", 1, "pending", "not_needed")]
+        empty = Trip.objects.get(origin__name="Tauranga")
+        assert empty.share_per_seat is None and empty.bookings.count() == 0
+        soon = Trip.objects.get(driver__student=student(9), destination__name="Te Puke")
+        assert timezone.now() < soon.departs_at <= timezone.now() + timedelta(hours=8) and soon.job is not None
+        late = Booking.objects.get(trip=soon, status="cancelled")
+        assert (late.passenger, late.cancelled_by, late.late_cancel) == (student(13), "passenger", True)
+        assert Booking.objects.get(trip=soon, status="accepted").passenger == student(14)
+        cancelled = ride(0, "Tauranga", "cancelled")
+        assert cancelled.cancel_reason == data.TRIP_CANCEL_REASON and cancelled.departs_at > timezone.now()
+        assert {(b.status, b.cancelled_by, b.cancel_reason) for b in cancelled.bookings.all()} == {("cancelled", "driver", data.TRIP_CANCEL_REASON)}
+        assert cancelled.bookings.count() == 2
+        past = ride(0, "Tauranga", "completed")
+        assert past.departs_at < timezone.now() and past.completed_at is not None
+        assert seats(past) == [("student10", 1, "completed", "not_paid"), ("student11", 1, "no_show", "not_paid"),
+                               ("student2", 1, "completed", "paid")]
+        assert Booking.objects.get(trip=past, payment_status="paid").payment_method == "bank_transfer"
+        assert Trip.objects.exclude(job=None).count() == 3
+        assert not Booking.objects.filter(passenger__status__in=["under_review", "suspended", "pending_email"]).exists()
     folder = tmp_path / "media" / "test_farmconnect" / "farmconnect"
-    assert len(list(folder.iterdir())) == 9  # one test picture each for the seven who uploaded a student ID, and two licence photos
+    assert len(list(folder.iterdir())) == 16  # one test picture each for the 13 who uploaded a student ID, and three licence photos
     services.remove(actor_email="boss@platform.test")
     assert not (tmp_path / "media" / "test_farmconnect").exists()

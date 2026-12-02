@@ -19,12 +19,16 @@ export const NAV: NavItem[] = [
   { to: "/farms", label: "Farms", needs: "farmconnect.view" },
   { to: "/farm-jobs", label: "Farm jobs", needs: "farmconnect.view" },
   { to: "/drivers", label: "Drivers", needs: "farmconnect.view" },
+  { to: "/trips", label: "Trips", needs: "farmconnect.view" },
   { to: "/student", label: "My account", needs: "farmconnect.student" },
   { to: "/student/availability", label: "My availability", needs: "farmconnect.student" },
   { to: "/student/hours", label: "My hours", needs: "farmconnect.student" },
   { to: "/jobs", label: "Farm jobs", needs: "farmconnect.student" },
   { to: "/student/applications", label: "My applications", needs: "farmconnect.student" },
   { to: "/student/driving", label: "Driving", needs: "farmconnect.student" },
+  { to: "/rides", label: "Rides", needs: "farmconnect.student" },
+  { to: "/student/bookings", label: "My rides", needs: "farmconnect.student" },
+  { to: "/student/trips", label: "My trips", needs: "farmconnect.driver" },
 ];
 
 export function visibleNav(usable: string[]): NavItem[] {

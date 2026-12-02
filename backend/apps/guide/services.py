@@ -20,9 +20,9 @@ from . import markdown
 
 # Chapters in reading order, by group. Files not listed here appear under "More".
 GROUPS = [
-    ("Getting started", ["00-getting-started", "01-logging-in-and-two-step-verification", "14-first-login-setup", "09-staff-app", "13-tickets"]),
+    ("Getting started", ["00-getting-started", "30-about-business-os", "01-logging-in-and-two-step-verification", "14-first-login-setup", "09-staff-app", "13-tickets"]),
     ("Daily work", ["05-products-and-customers", "06-orders", "19-order-board", "15-pickup-and-delivery", "07-whatsapp-and-inbox", "17-whatsapp-order-messages", "18-ai-assistant", "20-daily-summary-and-feedback", "22-website", "23-enquiries", "24-packages-and-quotes", "08-dashboard"]),
-    ("FarmConnect", ["25-farmconnect-accounts", "26-farmconnect-availability", "27-farmconnect-farm-jobs", "28-farmconnect-drivers"]),
+    ("FarmConnect", ["25-farmconnect-accounts", "26-farmconnect-availability", "27-farmconnect-farm-jobs", "28-farmconnect-drivers", "29-farmconnect-rides"]),
     ("Admin and settings", ["02-roles-permissions-and-audit-log", "04-integrations-and-api-keys", "21-your-own-domain", "11-check-system", "12-backups"]),
     ("Platform (Super Admin)", ["03-businesses-licences-and-modules", "10-web-addresses", "16-test-data-and-log-in-as"]),
 ]
