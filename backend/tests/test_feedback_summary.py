@@ -37,14 +37,19 @@ F = OrderFeedback.Status
 D = Decimal
 
 
-def completed(goods, hours_ago=2, customer="default", total_samosas=2):  # noqa: F811
-    """A completed pickup order (samosas, nothing to weigh), completed `hours_ago` hours ago."""
+def noon_today():
+    """12:00 today, local time: inside today's summary whatever time of day the tests run (CI runs at any hour)."""
+    return timezone.make_aware(datetime.combine(timezone.localdate(), time(12, 0)))
+
+
+def completed(goods, hours_ago=2, customer="default", total_samosas=2, at=None):  # noqa: F811
+    """A completed pickup order (samosas, nothing to weigh), completed `hours_ago` hours ago (or at `at`)."""
     with schema_context("tenant_a"):
         order = services.create_order(lines=[L(goods["samosa"].pk, D(total_samosas))],
                                       customer=goods["customer"] if customer == "default" else customer)
         for status in (S.CONFIRMED, S.PREPARING, S.READY, S.COMPLETED):
             order = services.change_status(order, status)
-        when = timezone.now() - timedelta(hours=hours_ago)
+        when = at or timezone.now() - timedelta(hours=hours_ago)
         Order.objects.filter(pk=order.pk).update(completed_at=when, confirmed_at=when - timedelta(hours=1))
         order.refresh_from_db()
         return order
@@ -302,8 +307,8 @@ def owner(tenant):
 @pytest.mark.django_db
 class TestSummaryNumbers:
     def test_figures_and_text(self, wa, graph, goods):  # noqa: F811
-        done = [completed(goods, hours_ago=1, total_samosas=n) for n in (1, 2)]
-        completed(goods, hours_ago=7 * 24 + 1, total_samosas=1)  # same weekday last week (and too old to ask for feedback)
+        done = [completed(goods, at=noon_today(), total_samosas=n) for n in (1, 2)]
+        completed(goods, at=noon_today() - timedelta(days=7), total_samosas=1)  # same weekday last week (and too old to ask for feedback)
         with schema_context("tenant_a"):
             Order.objects.filter(pk=done[0].pk).update(is_paid=True)
             open_order = services.change_status(services.create_order(lines=[L(goods["samosa"].pk, D("1"))], customer=goods["customer"],
@@ -335,7 +340,7 @@ class TestSummarySending:
     def test_sent_once_after_the_time_by_whatsapp_and_email(self, tenant_a, wa, graph, goods):  # noqa: F811
         owner(tenant_a)
         settings_(send_at=time(20, 0), whatsapp_numbers="021 555 0101, +64 21 555 0102")
-        completed(goods, hours_ago=1)
+        completed(goods, at=noon_today())
         day = timezone.localdate()
         before = timezone.make_aware(datetime.combine(day, time(19, 59)))
         after = timezone.make_aware(datetime.combine(day, time(20, 1)))
@@ -370,7 +375,7 @@ class TestSummarySending:
 
     def test_closed_day_with_an_order_is_sent(self, tenant_a, goods):  # noqa: F811
         owner(tenant_a)
-        completed(goods, hours_ago=0)
+        completed(goods, at=noon_today())
         with schema_context("tenant_a"):
             ClosedDay.objects.get_or_create(date=timezone.localdate())
             assert summary.closed_day(timezone.localdate())
