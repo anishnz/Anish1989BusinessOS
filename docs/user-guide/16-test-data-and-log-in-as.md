@@ -18,7 +18,7 @@
 | Kaam Khoj Nepal Jobs | Jobs | `test-jobs.localhost` |
 | Nepal Student FarmConnect NZ (test) | Student community | `test-farmconnect.localhost` |
 
-The FarmConnect test business has no shop data. It has three made-up colleges, four regions and nine made-up students, one in each step of verification (chapter 25). The verified students have weekly times, an exam exception and three weeks of hours, one entry marked as wrong (chapter 26). It also has four made-up farms (one draft, no phone numbers), six farm jobs (four open, one draft, one closed), two routes from Auckland and four applications in different steps (chapter 27). Students log in as `student1@farmconnect-test.example.com` to `student9@…` with the test password. Their "student IDs" are plain grey pictures, and no emails are sent.
+The FarmConnect test business has no shop data. It has three made-up colleges, four regions and nine made-up students, one in each step of verification (chapter 25). The verified students have weekly times, an exam exception and three weeks of hours, one entry marked as wrong (chapter 26). It also has four made-up farms (one draft, no phone numbers), six farm jobs (four open, one draft, one closed), two routes from Auckland and four applications in different steps (chapter 27). Student 1 is an approved driver with an approved car whose WoF runs out in about 20 days; student 2 is a driver waiting for a check, with a car waiting too (chapter 28). Licence numbers and plates are made up (ZZ…, TEST…). Students log in as `student1@farmconnect-test.example.com` to `student9@…` with the test password. Their "student IDs" are plain grey pictures, and no emails are sent.
 
 Each one is at **2 White Street, Auckland City, Auckland 1010, New Zealand** and has:
 

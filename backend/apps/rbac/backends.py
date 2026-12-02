@@ -38,6 +38,8 @@ MODEL_MODULES = {
     "farmconnect.route": "farmconnect",  # task F.3 (farms and jobs are read-only in the admin; kept in the staff app)
     "farmconnect.farm": "farmconnect",
     "farmconnect.job": "farmconnect",
+    "farmconnect.driverprofile": "farmconnect",  # task F.4 (read-only lists; checks are in the staff app)
+    "farmconnect.vehicle": "farmconnect",
 }
 
 DJANGO_ACTIONS = {"view": "view", "add": "create", "change": "edit", "delete": "delete"}

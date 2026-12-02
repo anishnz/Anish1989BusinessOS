@@ -86,7 +86,7 @@ Requirements: [FarmConnect handover](reference/08-farmconnect-handover.md). Deci
 - [ ] F.1 Accounts and verification: student sign-up, email check, profile with generated IDs, private document upload, verification queue with reasons, account and document statuses, expiry reminders
 - [x] F.2 Weekly availability, exceptions, and desired, scheduled and actual hours kept separate (done 2 Dec 2026)
 - [x] F.3 Regions and routes, farms, job listings, job search and applications (done 3 Dec 2026)
-- [ ] F.4 Driver role, licence and vehicle details, driver verification
+- [x] F.4 Driver role, licence and vehicle details, driver verification (done 3 Dec 2026)
 - [ ] F.5 Trips, seat bookings (no overbooking), cancellations and payment records (records only, no money handled)
 - [ ] F.6 Ratings, reports and moderation
 - [ ] F.7 Announcements, WhatsApp/Telegram group links with consent, notifications

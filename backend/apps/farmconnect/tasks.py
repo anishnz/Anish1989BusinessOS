@@ -18,9 +18,13 @@ def student_email_task(schema_name: str, profile_id: str, kind: str):
 def check_expiry_task():
     from apps.core.scheduled import for_each_business
 
+    from .drivers import check_expiry as driver_expiry
     from .services import check_expiry
 
-    return for_each_business(lambda: check_expiry(), modules=("farmconnect",))
+    def both():
+        return {"student_ids": check_expiry(), "drivers": driver_expiry()}  # task F.4: licences, registration and WoF too
+
+    return for_each_business(both, modules=("farmconnect",))
 
 
 @shared_task(name="farmconnect.application_email", ignore_result=True)
@@ -33,3 +37,16 @@ def application_email_task(schema_name: str, application_id: str, kind: str):
         application = JobApplication.objects.select_related("student__user", "job__farm").filter(pk=application_id).first()
         if application is not None:
             send_email(application, kind)
+
+
+@shared_task(name="farmconnect.driver_email", ignore_result=True)
+def driver_email_task(schema_name: str, driver_id: str, kind: str, vehicle_id: str = ""):
+    """Task F.4: emails to a driver about the licence check, car checks and expiry dates."""
+    from .drivers import send_email
+    from .models import DriverProfile, Vehicle
+
+    with schema_context(schema_name):
+        driver = DriverProfile.objects.select_related("student__user").filter(pk=driver_id).first()
+        vehicle = Vehicle.objects.filter(pk=vehicle_id).first() if vehicle_id else None
+        if driver is not None:
+            send_email(driver, kind, vehicle)

@@ -271,3 +271,126 @@ describe("FarmConnect jobs (F.3)", () => {
     expect(listOf(null)).toEqual([]);
   });
 });
+
+import {
+  canChangeDriving, canUploadLicence, daysUntil, DRIVER_LABELS, driverTone, expiryLevel, expiryText, licenceProblem,
+  normaliseLicence, normalisePlate, plateProblem, staffDriverActions, staffVehicleActions, studentIdDocuments, vehicleName,
+  vehicleProblem, vehicleTone, type VehicleForm,
+} from "../farmconnect";
+
+describe("FarmConnect drivers and cars (F.4)", () => {
+  const day = "2026-12-03";
+
+  it("checks NZ licence numbers", () => {
+    expect(normaliseLicence(" ab 123 456 ")).toBe("AB123456");
+    expect(licenceProblem("AB123456")).toBe("");
+    expect(licenceProblem("ab123456")).toBe("");
+    expect(licenceProblem("")).toMatch(/Enter your licence number/);
+    expect(licenceProblem("A1234567")).toMatch(/two letters and six numbers/);
+    expect(licenceProblem("AB12345")).toMatch(/two letters/);
+    expect(licenceProblem("AB1234567")).toMatch(/two letters/);
+    expect(licenceProblem("ABC12345")).toMatch(/two letters/);
+  });
+
+  it("checks NZ number plates", () => {
+    expect(normalisePlate("abc 123")).toBe("ABC123");
+    expect(plateProblem("ABC123")).toBe("");
+    expect(plateProblem("A")).toBe("");
+    expect(plateProblem("")).toMatch(/Enter the registration/);
+    expect(plateProblem("ABCD123")).toMatch(/1 to 6/);
+    expect(plateProblem("AB-12")).toMatch(/1 to 6/);
+  });
+
+  it("counts days to an expiry date", () => {
+    expect(daysUntil("2026-12-03", day)).toBe(0);
+    expect(daysUntil("2027-01-02", day)).toBe(30);
+    expect(daysUntil("2026-12-02", day)).toBe(-1);
+    expect(daysUntil("2027-12-03", day)).toBe(365);
+    expect(daysUntil(null, day)).toBeNull();
+    expect(daysUntil("soon", day)).toBeNull();
+  });
+
+  it("warns 30 days before expiry", () => {
+    expect(expiryLevel("2026-12-02", day)).toBe("expired");
+    expect(expiryLevel("2026-12-03", day)).toBe("soon");
+    expect(expiryLevel("2027-01-02", day)).toBe("soon");
+    expect(expiryLevel("2027-01-03", day)).toBe("ok");
+    expect(expiryLevel(null, day)).toBe("");
+    expect(expiryText("2026-12-01", day)).toBe("Expired on 1 Dec 2026");
+    expect(expiryText("2026-12-03", day)).toBe("Expires today");
+    expect(expiryText("2026-12-04", day)).toBe("Expires in 1 day (4 Dec 2026)");
+    expect(expiryText("2027-01-02", day)).toBe("Expires in 30 days (2 Jan 2027)");
+    expect(expiryText("2027-01-03", day)).toBe("Expires 3 Jan 2027");
+    expect(expiryText(null, day)).toBe("Not known yet");
+  });
+
+  it("checks a car before saving", () => {
+    const ok: VehicleForm = {
+      make: "Toyota", model: "Corolla", year: "2015", colour: "Silver", registration: "abc 123", passenger_seats: "4",
+      rego_expires: "2027-05-01", wof_expires: "2027-03-01", insured: true,
+    };
+    expect(vehicleProblem(ok, day, 2026)).toBe("");
+    expect(vehicleProblem({ ...ok, make: " " }, day, 2026)).toMatch(/make and model/);
+    expect(vehicleProblem({ ...ok, model: "" }, day, 2026)).toMatch(/make and model/);
+    expect(vehicleProblem({ ...ok, year: "1984" }, day, 2026)).toMatch(/1985 to 2027/);
+    expect(vehicleProblem({ ...ok, year: "1985" }, day, 2026)).toBe("");
+    expect(vehicleProblem({ ...ok, year: "2027" }, day, 2026)).toBe("");
+    expect(vehicleProblem({ ...ok, year: "2028" }, day, 2026)).toMatch(/year/);
+    expect(vehicleProblem({ ...ok, colour: "" }, day, 2026)).toMatch(/colour/);
+    expect(vehicleProblem({ ...ok, registration: "TOOLONG1" }, day, 2026)).toMatch(/number plate/);
+    expect(vehicleProblem({ ...ok, passenger_seats: "0" }, day, 2026)).toMatch(/1 to 7/);
+    expect(vehicleProblem({ ...ok, passenger_seats: "8" }, day, 2026)).toMatch(/1 to 7/);
+    expect(vehicleProblem({ ...ok, passenger_seats: "7" }, day, 2026)).toBe("");
+    expect(vehicleProblem({ ...ok, passenger_seats: "1" }, day, 2026)).toBe("");
+    expect(vehicleProblem({ ...ok, passenger_seats: "2.5" }, day, 2026)).toMatch(/whole number/);
+    expect(vehicleProblem({ ...ok, wof_expires: "" }, day, 2026)).toMatch(/registration and the WoF/);
+    expect(vehicleProblem({ ...ok, rego_expires: day }, day, 2026)).toMatch(/registration must not have expired/);
+    expect(vehicleProblem({ ...ok, wof_expires: day }, day, 2026)).toMatch(/WoF must not have expired/);
+    expect(vehicleProblem({ ...ok, wof_expires: "2026-12-04" }, day, 2026)).toBe("");
+    expect(vehicleProblem({ ...ok, insured: false }, day, 2026)).toMatch(/insurance/);
+  });
+
+  it("shows the right staff buttons", () => {
+    expect(staffDriverActions("under_review")).toEqual(["approve", "reject", "suspend"]);
+    expect(staffDriverActions("approved")).toEqual(["suspend"]);
+    expect(staffDriverActions("expired")).toEqual(["suspend"]);
+    expect(staffDriverActions("draft")).toEqual(["suspend"]);
+    expect(staffDriverActions("suspended")).toEqual(["reinstate"]);
+    expect(staffDriverActions("rejected")).toEqual([]);
+    expect(staffVehicleActions("under_review")).toEqual(["approve", "reject"]);
+    for (const s of ["approved", "rejected", "expired", "retired"] as const) expect(staffVehicleActions(s)).toEqual([]);
+  });
+
+  it("knows what a driver can change", () => {
+    expect(canChangeDriving("approved")).toBe(true);
+    expect(canChangeDriving("draft")).toBe(true);
+    expect(canChangeDriving("expired")).toBe(true);
+    expect(canChangeDriving("suspended")).toBe(false);
+    expect(canChangeDriving("rejected")).toBe(false);
+    expect(canUploadLicence("draft", null)).toBe(true);
+    expect(canUploadLicence("approved", { status: "approved" })).toBe(true);
+    expect(canUploadLicence("rejected", { status: "rejected" })).toBe(true);
+    expect(canUploadLicence("under_review", { status: "under_review" })).toBe(false);
+    expect(canUploadLicence("suspended", null)).toBe(false);
+  });
+
+  it("labels and colours", () => {
+    expect(DRIVER_LABELS.approved).toBe("Approved driver");
+    expect(driverTone("approved")).toBe("ok");
+    expect(driverTone("draft")).toBe("");
+    expect(driverTone("expired")).toBe("needs");
+    expect(vehicleTone("approved")).toBe("ok");
+    expect(vehicleTone("retired")).toBe("");
+    expect(vehicleTone("under_review")).toBe("needs");
+    expect(vehicleName({ make: "Toyota", model: "Corolla", year: 2015, colour: "Silver" })).toBe("Toyota Corolla 2015, silver");
+  });
+
+  it("keeps licence photos out of the student ID steps", () => {
+    const docs = [{ kind: "student_id", status: "approved" }, { kind: "driver_licence", status: "under_review" }];
+    expect(studentIdDocuments(docs)).toEqual([docs[0]]);
+    const profile = { status: "approved" as const, documents: docs as unknown as StudentDocument[] };
+    expect(canUpload(profile)).toBe(true);
+    expect(nextStep({ ...profile, status: "pending_documents", status_reason: "",
+      documents: [{ kind: "driver_licence", status: "rejected", reason: "Blurry" }] as unknown as StudentDocument[] })).toMatch(/Upload a photo/);
+  });
+});

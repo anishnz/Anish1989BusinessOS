@@ -186,6 +186,13 @@ JOBS = [
 # (student index, job index, final statuses after "applied")
 APPLICATIONS = [(0, 0, ["under_review", "accepted"]), (1, 1, ["shortlisted"]), (1, 2, ["withdrawn"]), (2, 3, [])]
 
+# Task F.4: made-up drivers (index into the students with a code; made-up licence numbers and plates)
+# (student, licence number, approved, car (make, model, year, colour, plate, seats, WoF in days))
+DRIVERS = [
+    (0, "ZZ000001", True, ("Toyota", "Corolla", 2015, "Silver", "TEST01", 4, 20)),  # WoF in 20 days: the reminder shows
+    (1, "ZZ000002", False, ("Honda", "Fit", 2012, "Blue", "TEST02", 3, 200)),
+]
+
 
 def student_email(n: int) -> str:
     return f"student{n + 1}@farmconnect-test.example.com"

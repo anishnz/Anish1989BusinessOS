@@ -113,6 +113,7 @@ export default function StudentHome() {
           <Link to="/student/hours" className="button">My hours</Link>
           <Link to="/jobs" className="button">Farm jobs</Link>
           <Link to="/student/applications" className="button">My applications</Link>
+          <Link to="/student/driving" className="button">Driving</Link>
         </p>
         {data.status !== "approved" && <p className="muted small">You can set your availability after your account is verified.</p>}
       </div>

@@ -614,6 +614,7 @@ def _farmconnect(users: dict, pw: str) -> None:
     with fc.no_emails():
         _students(college, checker, today, picture, pw)
         _farms_and_jobs(users, today)
+        _drivers(checker, today, picture)
 
 
 def _farms_and_jobs(users: dict, today) -> None:
@@ -658,6 +659,28 @@ def _farms_and_jobs(users: dict, today) -> None:
     record = WorkHoursRecord.objects.filter(student=students[0], flagged=False).order_by("-date").first()
     if record is not None:
         WorkHoursRecord.objects.filter(pk=record.pk).update(job=jobs[0])
+
+
+def _drivers(checker, today, picture: bytes) -> None:
+    """Task F.4: an approved driver with a checked car, and a driver whose licence and car wait for a check (no emails)."""
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from apps.farmconnect import drivers as dv
+    from apps.farmconnect import services as fc
+    from apps.farmconnect.models import StudentDocument, StudentProfile
+
+    students = list(StudentProfile.objects.order_by("student_code").exclude(student_code=None))
+    for student, number, approved, (make, model, year, colour, plate, seats, wof_days) in data.DRIVERS:
+        profile = students[student]
+        dv.apply(profile, {"full_licence_confirmed": True, "licence_number": number}, actor=profile.user)
+        dv.upload_licence(profile, SimpleUploadedFile("test-licence.png", picture, content_type="image/png"), actor=profile.user)
+        vehicle = dv.add_vehicle(profile, {"make": make, "model": model, "year": year, "colour": colour, "registration": plate,
+                                           "passenger_seats": seats, "rego_expires": today + timedelta(days=300),
+                                           "wof_expires": today + timedelta(days=wof_days), "insured": True}, actor=profile.user)
+        if approved:
+            document = StudentDocument.objects.get(student=profile, kind=StudentDocument.Kind.DRIVER_LICENCE)
+            fc.decide(document, True, expires_on=today + timedelta(days=730), actor=checker)
+            dv.decide_vehicle(vehicle, True, actor=checker)
 
 
 def _students(college, checker, today, picture: bytes, pw: str) -> None:

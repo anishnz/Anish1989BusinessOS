@@ -1,7 +1,7 @@
 /** Helpers for the FarmConnect pages (task F.1). */
 import type {
-  ApplicationStatus, AvailabilityException, AvailabilitySlot, FarmCategory, FarmStatus, HoursRecord, JobCard, JobStatus,
-  StudentProfile, StudentStatus, WorkType,
+  ApplicationStatus, AvailabilityException, AvailabilitySlot, DriverLicenceDocument, DriverStatus, FarmCategory, FarmStatus,
+  HoursRecord, JobCard, JobStatus, StudentProfile, StudentStatus, VehicleStatus, WorkType,
 } from "./types";
 
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
@@ -18,8 +18,13 @@ export function fileProblem(file: { name: string; size: number; type: string }):
 }
 
 /** What the student should do next, in one sentence. */
+/** The student ID documents only (a driver licence photo belongs to the driver page, task F.4). */
+export function studentIdDocuments<T extends { kind?: string }>(documents: T[]): T[] {
+  return documents.filter((d) => d.kind !== "driver_licence");
+}
+
 export function nextStep(p: Pick<StudentProfile, "status" | "status_reason" | "documents">): string {
-  const rejected = p.documents.find((d) => d.status === "rejected");
+  const rejected = studentIdDocuments(p.documents).find((d) => d.status === "rejected");
   switch (p.status) {
     case "pending_email": return "Open the link in the email we sent you to check your email address.";
     case "pending_documents":
@@ -34,7 +39,7 @@ export function nextStep(p: Pick<StudentProfile, "status" | "status_reason" | "d
 }
 
 export function canUpload(p: Pick<StudentProfile, "status" | "documents">): boolean {
-  return ["pending_documents", "approved", "expired"].includes(p.status) && !p.documents.some((d) => d.status === "under_review");
+  return ["pending_documents", "approved", "expired"].includes(p.status) && !studentIdDocuments(p.documents).some((d) => d.status === "under_review");
 }
 
 /** Colour of the status pill: red needs action, green verified, plain otherwise. */
@@ -350,4 +355,161 @@ export function jobProblem(j: { title: string; farm: string; start_date: string;
 export function listOf<T>(data: T[] | { results: T[] } | null | undefined): T[] {
   if (!data) return [];
   return Array.isArray(data) ? data : data.results ?? [];
+}
+
+/* ---- Drivers and vehicles (task F.4) ---- */
+
+export const DRIVER_NOTICE = "FarmConnect checks documents but does not guarantee any driver or car. Drivers are responsible for their licence, WoF, registration and insurance.";
+export const FULL_LICENCE_TEXT = "I hold a full New Zealand car licence (class 1)";
+export const REMIND_DAYS = 30;
+
+export const DRIVER_LABELS: Record<DriverStatus, string> = {
+  draft: "Licence photo needed",
+  under_review: "Being checked",
+  approved: "Approved driver",
+  rejected: "Not accepted",
+  suspended: "Suspended",
+  expired: "Licence expired",
+};
+
+export const VEHICLE_LABELS: Record<VehicleStatus, string> = {
+  under_review: "Being checked",
+  approved: "Approved",
+  rejected: "Not accepted",
+  expired: "Expired",
+  retired: "No longer used",
+};
+
+export function driverTone(status: DriverStatus): "ok" | "needs" | "" {
+  if (status === "approved") return "ok";
+  if (status === "draft") return "";
+  return "needs";
+}
+
+export function vehicleTone(status: VehicleStatus): "ok" | "needs" | "" {
+  if (status === "approved") return "ok";
+  if (status === "retired") return "";
+  return "needs";
+}
+
+/** "ab 123 456" -> "AB123456". */
+export function normaliseLicence(value: string): string {
+  return value.replace(/\s+/g, "").toUpperCase();
+}
+
+/** An NZ licence number is two letters and six digits (for example AB123456). "" means fine. */
+export function licenceProblem(value: string): string {
+  const v = normaliseLicence(value);
+  if (!v) return "Enter your licence number.";
+  if (!/^[A-Z]{2}[0-9]{6}$/.test(v)) return "Enter the licence number as two letters and six numbers, for example AB123456.";
+  return "";
+}
+
+/** "abc 123" -> "ABC123". */
+export function normalisePlate(value: string): string {
+  return value.replace(/\s+/g, "").toUpperCase();
+}
+
+/** An NZ plate has 1 to 6 letters or numbers. "" means fine. */
+export function plateProblem(value: string): string {
+  const v = normalisePlate(value);
+  if (!v) return "Enter the registration (number plate).";
+  if (!/^[A-Z0-9]{1,6}$/.test(v)) return "Enter the number plate as 1 to 6 letters or numbers, for example ABC123.";
+  return "";
+}
+
+function dayNumber(day: string): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  return m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86_400_000 : null;
+}
+
+/** Whole days from `day` to `date` (negative when it has passed); null for a missing or bad date. */
+export function daysUntil(date: string | null | undefined, day: string): number | null {
+  if (!date) return null;
+  const a = dayNumber(date);
+  const b = dayNumber(day);
+  return a === null || b === null ? null : a - b;
+}
+
+/** "expired" after the date, "soon" within 30 days (the reminder), else "ok". */
+export function expiryLevel(date: string | null | undefined, day: string): "expired" | "soon" | "ok" | "" {
+  const d = daysUntil(date, day);
+  if (d === null) return "";
+  if (d < 0) return "expired";
+  if (d <= REMIND_DAYS) return "soon";
+  return "ok";
+}
+
+/** "Expired on 1 Dec 2026", "Expires today", "Expires in 1 day (4 Dec 2026)", "Expires 3 Jan 2028". */
+export function expiryText(date: string | null | undefined, day: string): string {
+  const d = daysUntil(date, day);
+  if (d === null || !date) return "Not known yet";
+  if (d < 0) return `Expired on ${dateText(date)}`;
+  if (d === 0) return "Expires today";
+  if (d <= REMIND_DAYS) return `Expires in ${d} day${d === 1 ? "" : "s"} (${dateText(date)})`;
+  return `Expires ${dateText(date)}`;
+}
+
+export interface VehicleForm {
+  make: string;
+  model: string;
+  year: string;
+  colour: string;
+  registration: string;
+  passenger_seats: string;
+  rego_expires: string;
+  wof_expires: string;
+  insured: boolean;
+}
+
+/** A quick check before a driver saves a car. "" means fine. */
+export function vehicleProblem(v: VehicleForm, day: string, thisYear: number): string {
+  if (!v.make.trim() || !v.model.trim()) return "Enter the make and model.";
+  const year = Number(v.year);
+  if (!Number.isInteger(year) || year < 1985 || year > thisYear + 1) return `Enter the year the car was made (1985 to ${thisYear + 1}).`;
+  if (!v.colour.trim()) return "Enter the colour.";
+  const plate = plateProblem(v.registration);
+  if (plate) return plate;
+  const seats = Number(v.passenger_seats);
+  if (!Number.isInteger(seats) || seats < 1 || seats > 7) return "Passenger seats must be a whole number from 1 to 7 (not counting the driver).";
+  if (!v.rego_expires || !v.wof_expires) return "Enter when the registration and the WoF expire.";
+  if (v.rego_expires <= day) return "The registration must not have expired. Renew it first.";
+  if (v.wof_expires <= day) return "The WoF must not have expired. Get a new WoF first.";
+  if (!v.insured) return "Tick that the car has current insurance.";
+  return "";
+}
+
+/** The driver can change their licence details and cars unless suspended or not accepted. */
+export function canChangeDriving(status: DriverStatus): boolean {
+  return status !== "suspended" && status !== "rejected";
+}
+
+/** A new licence photo can be sent unless one is waiting, or the driver is suspended. */
+export function canUploadLicence(status: DriverStatus, doc: Pick<DriverLicenceDocument, "status"> | null): boolean {
+  if (status === "suspended") return false;
+  return !doc || doc.status !== "under_review";
+}
+
+export type DriverAction = "approve" | "reject" | "suspend" | "reinstate";
+
+/** Which buttons staff see for a driver. */
+export function staffDriverActions(status: DriverStatus): DriverAction[] {
+  switch (status) {
+    case "under_review": return ["approve", "reject", "suspend"];
+    case "approved":
+    case "expired":
+    case "draft": return ["suspend"];
+    case "suspended": return ["reinstate"];
+    default: return [];
+  }
+}
+
+/** Staff decide on a car only while it is being checked. */
+export function staffVehicleActions(status: VehicleStatus): ("approve" | "reject")[] {
+  return status === "under_review" ? ["approve", "reject"] : [];
+}
+
+/** "Toyota Corolla 2015, silver". */
+export function vehicleName(v: { make: string; model: string; year: number; colour: string }): string {
+  return `${v.make} ${v.model} ${v.year}, ${v.colour.toLowerCase()}`;
 }

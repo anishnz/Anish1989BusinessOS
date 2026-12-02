@@ -4,6 +4,8 @@ businesses with made-up Nepali data and a user for every role; "Remove test
 data" deletes only test businesses, after the delete safety check. Only the
 Super Admin can open the page.
 """
+from datetime import timedelta
+
 import pytest
 from django.core.exceptions import ValidationError
 from django.utils import timezone
@@ -334,8 +336,22 @@ def test_farmconnect_test_business(demo_password, settings, tmp_path, monkeypatc
         assert list(accepted.events.values_list("to_status", flat=True)) == ["applied", "under_review", "accepted"]
         assert JobApplication.objects.get(status="applied").student.status == "under_review"
         assert ApplicationEvent.objects.count() == 8  # 3 + 2 + 2 + 1
+        # Task F.4: an approved driver with a checked car (WoF due in 20 days), and a driver and car waiting for a check
+        from apps.farmconnect import drivers as dv
+        from apps.farmconnect.models import DriverProfile, StudentDocument, Vehicle
+
+        first, second = StudentProfile.objects.order_by("student_code").exclude(student_code=None)[:2]
+        driver = DriverProfile.objects.get(student=first)
+        assert driver.status == "approved" and dv.can_publish_trips(driver) and dv.licence_number(driver) == "ZZ000001"
+        car = Vehicle.objects.get(driver=driver)
+        assert car.status == "approved" and dv.registration(car) == "TEST01" and car.wof_expires == timezone.localdate() + timedelta(days=20)
+        waiting = DriverProfile.objects.get(student=second)
+        assert waiting.status == "under_review" and Vehicle.objects.get(driver=waiting).status == "under_review"
+        assert not dv.can_publish_trips(waiting)
+        assert StudentDocument.objects.filter(kind="driver_licence").count() == 2
+        assert DriverProfile.objects.count() == 2 and first.status == second.status == "approved"  # student accounts untouched
         assert WorkHoursRecord.objects.filter(job=accepted.job, student=accepted.student).count() == 1
     folder = tmp_path / "media" / "test_farmconnect" / "farmconnect"
-    assert len(list(folder.iterdir())) == 7  # one test picture each for the seven who uploaded
+    assert len(list(folder.iterdir())) == 9  # one test picture each for the seven who uploaded a student ID, and two licence photos
     services.remove(actor_email="boss@platform.test")
     assert not (tmp_path / "media" / "test_farmconnect").exists()

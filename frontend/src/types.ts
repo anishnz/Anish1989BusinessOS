@@ -722,3 +722,76 @@ export interface StaffJob {
   created_at?: string;
   updated_at?: string;
 }
+
+/* ---- Drivers and vehicles (FarmConnect task F.4) ---- */
+
+export type DriverStatus = "draft" | "under_review" | "approved" | "rejected" | "suspended" | "expired";
+export type VehicleStatus = "under_review" | "approved" | "rejected" | "expired" | "retired";
+
+export interface DriverLicenceDocument {
+  id: string;
+  status: StudentDocument["status"];
+  uploaded_at: string;
+  reason: string;
+  expires_on: string | null;
+}
+
+export interface VehicleMe {
+  id: string;
+  make: string;
+  model: string;
+  year: number;
+  colour: string;
+  registration: string;
+  passenger_seats: number;
+  rego_expires: string;
+  wof_expires: string;
+  insured: boolean;
+  status: VehicleStatus;
+  status_label: string;
+  reason: string;
+  current: boolean;
+}
+
+export interface DriverMe {
+  id: string;
+  status: DriverStatus;
+  status_label: string;
+  full_licence_confirmed: boolean;
+  licence_number: string;
+  licence_expires: string | null;
+  reason: string;
+  licence_document: DriverLicenceDocument | null;
+  can_publish_trips: boolean;
+  why_not: string[];
+  vehicles: VehicleMe[];
+}
+
+export type StaffVehicle = Omit<VehicleMe, "registration"> & { registration_hint: string };
+
+export interface StaffDriverRow {
+  id: string;
+  student: { id: string; public_username: string | null; student_code: string | null; name: string };
+  status: DriverStatus;
+  status_label: string;
+  licence_number_hint: string;
+  licence_expires: string | null;
+  vehicles_to_check: number;
+  updated_at: string;
+}
+
+export interface StaffDriver extends StaffDriverRow {
+  reason: string;
+  reviewer_name: string;
+  reviewed_at: string | null;
+  full_licence_confirmed: boolean;
+  licence_document: DriverLicenceDocument | null;
+  can_publish_trips: boolean;
+  why_not: string[];
+  vehicles: StaffVehicle[];
+}
+
+export interface DriverNumbers {
+  licence_number: string;
+  vehicles: { id: string; registration: string }[];
+}

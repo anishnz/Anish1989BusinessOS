@@ -533,7 +533,9 @@ class TestStatuses:
         ran = []
         monkeypatch.setattr(services, "check_expiry", lambda: ran.append(1) or {"expired": 0})
         results = tasks.check_expiry_task.run()
-        assert results["tenant_b"] == {"expired": 0} and results["tenant_a"] == "not run" and ran == [1]
+        assert results["tenant_a"] == "not run" and ran == [1]
+        assert results["tenant_b"]["student_ids"] == {"expired": 0}  # task F.4: the driver checks run in the same job
+        assert set(results["tenant_b"]["drivers"]) == {"drivers_expired", "drivers_reminded", "vehicles_expired", "vehicles_reminded"}
 
 
 # ---------------------------------------------------------------------------

@@ -145,6 +145,7 @@ class StudentDocument(models.Model):
 
     class Kind(models.TextChoices):
         STUDENT_ID = "student_id", "Student ID card"
+        DRIVER_LICENCE = "driver_licence", "NZ driver licence"  # task F.4: never counts towards the student's own status
 
     class Status(models.TextChoices):
         UNDER_REVIEW = "under_review", "Being checked"
@@ -439,3 +440,94 @@ class ApplicationEvent(models.Model):
 
     class Meta:
         ordering = ["at", "id"]
+
+
+# ---------------------------------------------------------------------------
+# Task F.4: drivers and their cars (licence number and plate are encrypted)
+# ---------------------------------------------------------------------------
+class DriverProfile(models.Model):
+    """A verified student who offers rides. Staff check a photo of the full NZ licence (a StudentDocument of kind driver_licence)."""
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Licence photo needed"
+        UNDER_REVIEW = "under_review", "Being checked"
+        APPROVED = "approved", "Approved driver"
+        REJECTED = "rejected", "Not accepted"
+        SUSPENDED = "suspended", "Suspended"
+        EXPIRED = "expired", "Licence expired"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    student = models.OneToOneField(StudentProfile, on_delete=models.PROTECT, related_name="driver")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT, db_index=True)
+    full_licence_confirmed = models.BooleanField(default=False)
+    # Licence number: encrypted with the vault master key (drivers.seal_text); only the hint is kept in plain text
+    number_kid = models.CharField(max_length=20, blank=True)
+    number_wrapped_key = models.BinaryField(null=True, blank=True)
+    number_key_nonce = models.BinaryField(null=True, blank=True)
+    number_nonce = models.BinaryField(null=True, blank=True)
+    number_ciphertext = models.BinaryField(null=True, blank=True)
+    licence_number_hint = models.CharField(max_length=3, blank=True)
+    licence_expires = models.DateField(null=True, blank=True, help_text="From the approved licence photo.")
+    reviewer = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=SET_NULL_IN_BUSINESS, related_name="+")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    reason = models.CharField(max_length=300, blank=True, help_text="Shown to the driver.")
+    reminded_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+
+    def __str__(self):
+        return f"Driver {self.student}"
+
+    @property
+    def audit_label(self) -> str:
+        return f"Driver {self.student.public_username or self.pk}"
+
+
+class Vehicle(models.Model):
+    class Status(models.TextChoices):
+        UNDER_REVIEW = "under_review", "Being checked"
+        APPROVED = "approved", "Checked"
+        REJECTED = "rejected", "Not accepted"
+        EXPIRED = "expired", "Registration or WoF expired"
+        RETIRED = "retired", "No longer used"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    driver = models.ForeignKey(DriverProfile, on_delete=models.CASCADE, related_name="vehicles")
+    make = models.CharField(max_length=40)
+    model = models.CharField(max_length=40)
+    year = models.PositiveSmallIntegerField()
+    colour = models.CharField(max_length=30)
+    # Registration plate: encrypted like the licence number
+    plate_kid = models.CharField(max_length=20, blank=True)
+    plate_wrapped_key = models.BinaryField(null=True, blank=True)
+    plate_key_nonce = models.BinaryField(null=True, blank=True)
+    plate_nonce = models.BinaryField(null=True, blank=True)
+    plate_ciphertext = models.BinaryField(null=True, blank=True)
+    registration_hint = models.CharField(max_length=2, blank=True)
+    passenger_seats = models.PositiveSmallIntegerField(help_text="Not counting the driver.")
+    rego_expires = models.DateField()
+    wof_expires = models.DateField("WoF or CoF expires")
+    insured = models.BooleanField(default=False)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.UNDER_REVIEW, db_index=True)
+    reviewer = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=SET_NULL_IN_BUSINESS, related_name="+")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    reason = models.CharField(max_length=300, blank=True)
+    reminded_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(passenger_seats__gte=1, passenger_seats__lte=7), name="fc_vehicle_seats"),
+        ]
+
+    def __str__(self):
+        return f"{self.make} {self.model} ({self.colour})"
+
+    @property
+    def audit_label(self) -> str:
+        return f"Vehicle {self.pk}"

@@ -108,7 +108,9 @@ class OwnProfileSerializer(serializers.ModelSerializer):
                   "email_verified_at", "verified_at", "created_at", "documents"]
 
     def get_documents(self, obj):
-        return DocumentSerializer(obj.documents.exclude(status=StudentDocument.Status.REPLACED), many=True).data
+        # Student ID only: licence photos (task F.4) belong to the driving page
+        rows = obj.documents.filter(kind=StudentDocument.Kind.STUDENT_ID).exclude(status=StudentDocument.Status.REPLACED)
+        return DocumentSerializer(rows, many=True).data
 
 
 class StaffRowSerializer(serializers.ModelSerializer):
@@ -124,7 +126,7 @@ class StaffRowSerializer(serializers.ModelSerializer):
 
 class StaffProfileSerializer(OwnProfileSerializer):
     def get_documents(self, obj):
-        return StaffDocumentSerializer(obj.documents.all(), many=True).data
+        return StaffDocumentSerializer(obj.documents.filter(kind=StudentDocument.Kind.STUDENT_ID), many=True).data
 
     class Meta(OwnProfileSerializer.Meta):
         fields = OwnProfileSerializer.Meta.fields + ["verified_by_email", "declared_nepali_student", "terms_accepted_at", "closed_at"]
@@ -314,7 +316,8 @@ class _Staff(APIView):
 class Students(_Staff):
     def get(self, request):
         rows = StudentProfile.objects.select_related("college").annotate(
-            waiting=Count("documents", filter=Q(documents__status=StudentDocument.Status.UNDER_REVIEW)))
+            waiting=Count("documents", filter=Q(documents__status=StudentDocument.Status.UNDER_REVIEW,
+                                                documents__kind=StudentDocument.Kind.STUDENT_ID)))
         counts = {r["status"]: r["n"] for r in StudentProfile.objects.values("status").annotate(n=Count("pk")).order_by()}
         wanted = request.query_params.get("status") or ""
         if wanted:
@@ -383,7 +386,12 @@ def portal_codes(user) -> list[str]:
     if not services.module_on():
         return []
     profile = services.profile_of(user)
-    return ["farmconnect.student"] if profile is not None and profile.status != S.CLOSED else []
+    if profile is None or profile.status == S.CLOSED:
+        return []
+    from .models import DriverProfile  # task F.4: the menu shows driver pages to approved drivers
+
+    approved = DriverProfile.objects.filter(student=profile, status=DriverProfile.Status.APPROVED).exists()
+    return ["farmconnect.student", "farmconnect.driver"] if approved else ["farmconnect.student"]
 
 
 # ---------------------------------------------------------------------------
@@ -898,3 +906,236 @@ class ApplicationStatus(_Staff):
         if warning:
             data["warning"] = warning
         return Response(data)
+
+
+# ---------------------------------------------------------------------------
+# Task F.4: drivers and cars
+#
+#   GET/POST me/driver/                    the student's driver details (POST: the full-licence tick and the licence number)
+#   POST me/driver/licence/                multipart "file": photo of the licence
+#   POST me/vehicles/                      PATCH me/vehicles/<id>/   POST me/vehicles/<id>/retire/
+#   GET  staff/drivers/                    queue (status)                               farmconnect.view
+#   GET  staff/drivers/<id>/               no numbers or plates                         farmconnect.view
+#   GET  staff/drivers/<id>/numbers/       licence number and plates (audited)          farmconnect.approve
+#   POST staff/drivers/<id>/decision/      {"approve", "reason"}                        farmconnect.approve
+#   POST staff/drivers/<id>/suspend/       {"reason"}                                   farmconnect.edit or approve
+#   POST staff/drivers/<id>/reinstate/                                                  farmconnect.edit or approve
+#   POST staff/vehicles/<id>/decision/     {"approve", "reason"}                        farmconnect.approve
+# ---------------------------------------------------------------------------
+import uuid as uuidlib  # noqa: E402
+
+from apps.rbac import policy  # noqa: E402
+
+from . import drivers as dv  # noqa: E402
+from .models import DriverProfile, Vehicle  # noqa: E402
+
+VEHICLE_LIMIT_PER_HOUR = 20
+
+
+def _vehicle_base(vehicle: Vehicle) -> dict:
+    return {"id": str(vehicle.pk), "make": vehicle.make, "model": vehicle.model, "year": vehicle.year, "colour": vehicle.colour,
+            "passenger_seats": vehicle.passenger_seats, "rego_expires": vehicle.rego_expires, "wof_expires": vehicle.wof_expires,
+            "insured": vehicle.insured, "status": vehicle.status, "status_label": vehicle.get_status_display(), "reason": vehicle.reason,
+            "current": dv.vehicle_current(vehicle)}
+
+
+def vehicle_me(vehicle: Vehicle) -> dict:
+    return {**_vehicle_base(vehicle), "registration": dv.registration(vehicle)}
+
+
+def staff_vehicle(vehicle: Vehicle) -> dict:
+    return {**_vehicle_base(vehicle), "registration_hint": vehicle.registration_hint,
+            "reviewer_name": _person(vehicle.reviewer), "reviewed_at": vehicle.reviewed_at}
+
+
+def _licence_document(driver: DriverProfile) -> dict | None:
+    document = (StudentDocument.objects.filter(student=driver.student, kind=StudentDocument.Kind.DRIVER_LICENCE)
+                .exclude(status=StudentDocument.Status.REPLACED).order_by("-uploaded_at").first())
+    if document is None:
+        return None
+    return {"id": str(document.pk), "status": document.status, "status_label": document.get_status_display(),
+            "uploaded_at": document.uploaded_at, "reason": document.reason, "expires_on": document.expires_on,
+            "has_file": document.file_deleted_at is None}
+
+
+def driver_me(driver: DriverProfile) -> dict:
+    return {"id": str(driver.pk), "status": driver.status, "status_label": driver.get_status_display(),
+            "full_licence_confirmed": driver.full_licence_confirmed, "licence_number": dv.licence_number(driver),
+            "licence_expires": driver.licence_expires, "reason": driver.reason, "licence_document": _licence_document(driver),
+            "can_publish_trips": dv.can_publish_trips(driver), "why_not": dv.why_not(driver),
+            "vehicles": [vehicle_me(v) for v in driver.vehicles.exclude(status=Vehicle.Status.RETIRED)]}
+
+
+def _driver_row(driver: DriverProfile) -> dict:
+    student = driver.student
+    return {"id": str(driver.pk), "student": {"id": str(student.pk), "public_username": student.public_username,
+                                              "student_code": student.student_code, "name": student.full_name},
+            "status": driver.status, "status_label": driver.get_status_display(), "licence_number_hint": driver.licence_number_hint,
+            "licence_expires": driver.licence_expires,
+            "vehicles_to_check": sum(1 for v in driver.vehicles.all() if v.status == Vehicle.Status.UNDER_REVIEW),
+            "updated_at": driver.updated_at}
+
+
+def staff_driver(driver: DriverProfile) -> dict:
+    return {**_driver_row(driver), "reason": driver.reason,
+            "reviewer_name": _person(driver.reviewer), "reviewed_at": driver.reviewed_at,
+            "full_licence_confirmed": driver.full_licence_confirmed, "licence_document": _licence_document(driver),
+            "can_publish_trips": dv.can_publish_trips(driver), "why_not": dv.why_not(driver),
+            "vehicles": [staff_vehicle(v) for v in driver.vehicles.select_related("reviewer")]}
+
+
+class _Driving(_Student):
+    def driver(self):
+        return DriverProfile.objects.select_related("student").filter(student=self.profile).first()
+
+
+class MyDriver(_Driving):
+    def get(self, request):
+        if (stop := self.gate()):
+            return stop
+        driver = self.driver()
+        if driver is None:
+            return Response({"detail": "You have not asked to be a driver yet."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(driver_me(driver))
+
+    def post(self, request):
+        if (stop := self.gate()):
+            return stop
+        result, stop = _run(dv.apply, self.profile, request.data, actor=request.user)
+        if stop:
+            return stop
+        driver, created = result
+        return Response(driver_me(DriverProfile.objects.select_related("student").get(pk=driver.pk)),
+                        status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
+
+class MyLicence(_Driving):
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        if (stop := self.gate()):
+            return stop
+        if _limited("licence", str(self.profile.pk), 10):
+            return Response({"detail": "Too many uploads this hour. Try again later."}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+        driver, stop = _run(dv.upload_licence, self.profile, request.FILES.get("file"), actor=request.user)
+        return stop or Response(driver_me(DriverProfile.objects.select_related("student").get(pk=driver.pk)))
+
+
+class MyVehicles(_Driving):
+    def post(self, request):
+        if (stop := self.gate()):
+            return stop
+        if _limited("vehicle", str(self.profile.pk), VEHICLE_LIMIT_PER_HOUR):
+            return Response({"detail": "Too many changes this hour. Try again later."}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+        vehicle, stop = _run(dv.add_vehicle, self.profile, request.data, actor=request.user)
+        return stop or Response(vehicle_me(vehicle), status=status.HTTP_201_CREATED)
+
+
+class MyVehicle(_Driving):
+    def patch(self, request, pk):
+        if (stop := self.gate()):
+            return stop
+        vehicle = get_object_or_404(Vehicle, pk=pk, driver__student=self.profile)
+        vehicle, stop = _run(dv.change_vehicle, vehicle, request.data, actor=request.user)
+        return stop or Response(vehicle_me(vehicle))
+
+
+class RetireVehicle(_Driving):
+    def post(self, request, pk):
+        if (stop := self.gate()):
+            return stop
+        vehicle = get_object_or_404(Vehicle, pk=pk, driver__student=self.profile)
+        vehicle, stop = _run(dv.retire_vehicle, vehicle, actor=request.user)
+        return stop or Response(vehicle_me(vehicle))
+
+
+class StaffDrivers(_Staff):
+    def get(self, request):
+        rows = DriverProfile.objects.select_related("student").prefetch_related("vehicles")
+        wanted = request.query_params.get("status") or ""
+        student = request.query_params.get("student") or ""
+        if student:  # one student's driver profile, whatever its status (the staff student page links to it)
+            try:
+                rows = rows.filter(student_id=uuidlib.UUID(student))
+            except ValueError:
+                return Response({"detail": "Unknown student."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response([_driver_row(d) for d in rows])
+        if wanted:
+            if wanted not in DriverProfile.Status.values:
+                return Response({"detail": "Unknown status."}, status=status.HTTP_400_BAD_REQUEST)
+            rows = rows.filter(status=wanted).order_by("-updated_at", "pk")
+        else:  # the queue: drivers or cars waiting for a check, oldest first
+            rows = rows.filter(Q(status=DriverProfile.Status.UNDER_REVIEW) | Q(vehicles__status=Vehicle.Status.UNDER_REVIEW)).distinct()
+            rows = rows.order_by("updated_at", "pk")
+        return Response([_driver_row(d) for d in rows[:200]])
+
+
+def _staff_driver_response(pk) -> Response:
+    return Response(staff_driver(DriverProfile.objects.select_related("student", "reviewer").get(pk=pk)))
+
+
+class StaffDriver(_Staff):
+    def get(self, request, pk):
+        get_object_or_404(DriverProfile, pk=pk)
+        return _staff_driver_response(pk)
+
+
+class DriverNumbers(_Staff):
+    permission_actions = {"GET": "approve"}
+
+    def get(self, request, pk):
+        driver = get_object_or_404(DriverProfile.objects.select_related("student"), pk=pk)
+        audit("farmconnect.driver_number_view", target=driver, actor=request.user)  # never the numbers themselves
+        return Response({"licence_number": dv.licence_number(driver),
+                         "vehicles": [{"id": str(v.pk), "registration": dv.registration(v)} for v in driver.vehicles.all()]})
+
+
+class DriverDecision(_Staff):
+    permission_actions = {"POST": "approve"}
+
+    def post(self, request, pk):
+        driver = get_object_or_404(DriverProfile, pk=pk)
+        approve = request.data.get("approve")
+        if not isinstance(approve, bool):
+            return Response({"detail": "Say approve true or false."}, status=status.HTTP_400_BAD_REQUEST)
+        _, stop = _run(dv.decide, driver, approve, reason=str(request.data.get("reason") or ""), actor=request.user)
+        return stop or _staff_driver_response(pk)
+
+
+class _EditOrApprove(_Staff):
+    """Suspend and reinstate: FarmConnect – Edit or FarmConnect – Approve."""
+
+    permission_actions = {"POST": "view"}
+
+    def allowed(self, request) -> bool:
+        return any(policy.require(request.user, f"farmconnect.{a}", request=request._request).allowed for a in ("edit", "approve"))
+
+
+class SuspendDriver(_EditOrApprove):
+    def post(self, request, pk):
+        if not self.allowed(request):
+            return _forbidden("You do not have permission to do this.")
+        driver = get_object_or_404(DriverProfile, pk=pk)
+        _, stop = _run(dv.suspend, driver, str(request.data.get("reason") or ""), actor=request.user)
+        return stop or _staff_driver_response(pk)
+
+
+class ReinstateDriver(_EditOrApprove):
+    def post(self, request, pk):
+        if not self.allowed(request):
+            return _forbidden("You do not have permission to do this.")
+        driver = get_object_or_404(DriverProfile, pk=pk)
+        _, stop = _run(dv.reinstate, driver, actor=request.user)
+        return stop or _staff_driver_response(pk)
+
+
+class VehicleDecision(_Staff):
+    permission_actions = {"POST": "approve"}
+
+    def post(self, request, pk):
+        vehicle = get_object_or_404(Vehicle, pk=pk)
+        approve = request.data.get("approve")
+        if not isinstance(approve, bool):
+            return Response({"detail": "Say approve true or false."}, status=status.HTTP_400_BAD_REQUEST)
+        _, stop = _run(dv.decide_vehicle, vehicle, approve, reason=str(request.data.get("reason") or ""), actor=request.user)
+        return stop or _staff_driver_response(vehicle.driver_id)

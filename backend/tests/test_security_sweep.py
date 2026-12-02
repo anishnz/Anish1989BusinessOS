@@ -69,6 +69,10 @@ SELF_ROUTES = {r for r in [
     # (test_farmconnect_jobs.py). Staff routes (staff/...) are module-permission checked and are not listed here.
     "api/farmconnect/jobs/", "api/farmconnect/jobs/<uuid:pk>/", "api/farmconnect/jobs/<uuid:pk>/apply/",
     "api/farmconnect/me/applications/", "api/farmconnect/me/applications/<uuid:pk>/withdraw/",
+    # Task F.4: the student's own driver details and cars; 403 without a student account (test_farmconnect_drivers.py).
+    # Staff driver routes (staff/drivers/..., staff/vehicles/...) are module-permission checked and are not listed here.
+    "api/farmconnect/me/driver/", "api/farmconnect/me/driver/licence/", "api/farmconnect/me/vehicles/",
+    "api/farmconnect/me/vehicles/<uuid:pk>/", "api/farmconnect/me/vehicles/<uuid:pk>/retire/",
     # The region names (a list of place names): a student or FarmConnect staff only, 403 for anyone else (test_farmconnect_availability.py)
     "api/farmconnect/regions/", "account/mfa/setup/", "account/mfa/verify/", "account/mfa/",
     # The user guide: every signed-in person may read it (no business data; login still needed, see test_guide.py).

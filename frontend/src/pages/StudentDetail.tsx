@@ -5,8 +5,21 @@ import { api, when } from "../api";
 import { useAuth } from "../auth";
 import StudentWorkCards from "../components/StudentWorkCards";
 import { useData } from "../components/useData";
-import { fileSize, tone } from "../farmconnect";
-import type { StudentDocument, StudentProfile } from "../types";
+import { fileSize, listOf, tone } from "../farmconnect";
+import type { StaffDriverRow, StudentDocument, StudentProfile } from "../types";
+
+/** "Driver: Approved driver → open" when this student has a driver profile (task F.4). */
+function DriverLine({ studentId }: { studentId: string }) {
+  const { data } = useData<StaffDriverRow[] | { results: StaffDriverRow[] }>(`/api/farmconnect/staff/drivers/?student=${studentId}`);
+  const driver = listOf(data).find((d) => d.student.id === studentId);
+  if (!driver) return null;
+  return (
+    <p className="card" style={{ margin: 0 }}>
+      <strong>Driver:</strong> <span className={`pill ${driver.status === "approved" ? "ok" : ""}`}>{driver.status_label}</span>{" "}
+      <Link to={`/drivers/${driver.id}`}>Open the driver page</Link>
+    </p>
+  );
+}
 
 /** One FarmConnect student for staff (task F.1): details, documents and decisions. */
 export default function StudentDetail() {
@@ -37,7 +50,8 @@ export default function StudentDetail() {
     }
   }
 
-  const waiting: StudentDocument | undefined = data.documents.find((d) => d.status === "under_review");
+  // The student ID queue only; a driver licence photo is checked on the driver page (task F.4).
+  const waiting: StudentDocument | undefined = data.documents.find((d) => d.status === "under_review" && d.kind !== "driver_licence");
   const row = (label: string, value: string | null | undefined) => (
     <tr><td className="muted">{label}</td><td>{value || "–"}</td></tr>
   );
@@ -107,6 +121,8 @@ export default function StudentDetail() {
           )}
         </div>
       </div>
+
+      {id && <DriverLine studentId={id} />}
 
       {data.status !== "closed" && id && <StudentWorkCards studentId={id} />}
 

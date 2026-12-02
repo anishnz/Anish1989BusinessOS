@@ -37,5 +37,7 @@
   {"name": "farmconnect-job", "site": "business", "path": "/app/jobs", "width": 1100, "height": 1500, "wait_for": "main a:has-text('Kiwifruit picking (test)')", "steps": [{"click": "main a:has-text('Kiwifruit picking (test)')", "wait_for": "h2:text-is('About the farm')"}], "selector": "main"},
   {"name": "farmconnect-applications", "site": "business", "path": "/app/student/applications", "width": 1100, "height": 900, "wait_for": "main table td, main .card", "selector": "main"},
   {"name": "farmconnect-staff-job", "site": "business", "path": "/app/farm-jobs", "width": 1300, "height": 1700, "wait_for": "main a:has-text('Kiwifruit thinning (test)')", "steps": [{"click": "main a:has-text('Kiwifruit thinning (test)')", "wait_for": "h2:text-is('Applications')"}], "selector": "main"},
+  {"name": "farmconnect-driving", "site": "business", "path": "/app/student/driving", "width": 1100, "height": 1600, "wait_for": "h2:text-is('Your cars')", "selector": "main"},
+  {"name": "farmconnect-staff-driver", "site": "business", "path": "/app/drivers?status=under_review", "width": 1300, "height": 1600, "wait_for": "main table td a", "steps": [{"click": "main table td a", "wait_for": "h2:text-is('Cars')"}], "selector": "main"},
   {"name": "test-data", "site": "platform", "path": "/platform/test-data/?business=test_butchery", "selector": "#content"}
 ]

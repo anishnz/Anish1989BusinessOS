@@ -12,7 +12,7 @@ Open a new chat in the ERP CRM project and type:
 
 ## Current stage
 
-**Step 1 (shared core) is complete** (tasks 1.1 to 1.17, 22 October 2026). Still open for the Step 1 "done" check: a real WhatsApp test message through Meta (guide 7.8). Now: **Step 2, ordering flow**. Tasks 2.1 (pickup and delivery), 2.2 (stock), 2.3 (WhatsApp messages about orders) 2.4 (AI order taking on WhatsApp), 2.5 (quick reorder and hand-over), 2.6 (live order board), 2.7 (daily owner summary and star feedback), 2.8 (own domains with DNS check and HTTPS) and 2.9 (website and editor), and the extra task 1.18 (test data, Log in as, safer deleting) are done. Still open for the Step 2 "done" check: real pilot orders through WhatsApp for one week. Now: **Step 3, enquiry, quote and booking flow** (tasks 3.1 to 3.6 agreed 23 October 2026). Tasks 3.1 and 3.2 are done. FarmConnect F.1 to F.3 are done. Next: F.4 (driver role and vehicles); Step 3 tasks 3.3 to 3.6 wait (D-182). See [docs/10-delivery-plan.md](docs/10-delivery-plan.md) and [docs/13-developer-setup.md](docs/13-developer-setup.md).
+**Step 1 (shared core) is complete** (tasks 1.1 to 1.17, 22 October 2026). Still open for the Step 1 "done" check: a real WhatsApp test message through Meta (guide 7.8). Now: **Step 2, ordering flow**. Tasks 2.1 (pickup and delivery), 2.2 (stock), 2.3 (WhatsApp messages about orders) 2.4 (AI order taking on WhatsApp), 2.5 (quick reorder and hand-over), 2.6 (live order board), 2.7 (daily owner summary and star feedback), 2.8 (own domains with DNS check and HTTPS) and 2.9 (website and editor), and the extra task 1.18 (test data, Log in as, safer deleting) are done. Still open for the Step 2 "done" check: real pilot orders through WhatsApp for one week. Now: **Step 3, enquiry, quote and booking flow** (tasks 3.1 to 3.6 agreed 23 October 2026). Tasks 3.1 and 3.2 are done. FarmConnect F.1 to F.4 are done. Next: F.5 (carpool trips and seat bookings); Step 3 tasks 3.3 to 3.6 wait (D-182). See [docs/10-delivery-plan.md](docs/10-delivery-plan.md) and [docs/13-developer-setup.md](docs/13-developer-setup.md).
 
 ## Documentation
 
@@ -332,7 +332,14 @@ Requirements: [FarmConnect handover](docs/reference/08-farmconnect-handover.md).
   - User guide: new chapter 27 (4 pictures); chapters 16 and 26 updated
   - 91 new server tests and 8 new staff app tests (47 in all); 42 of 44 deliberate breaks caught on the server (the two survivors were a duplicate check, now removed) and 14 of 14 in the staff app; a 39-step browser test passed
   - Also fixed: tests that failed only at some hours of the day (daily summary after 9 pm and after midnight, backup clean-up just after midnight) and the website sitemap date, which used the UTC date instead of the New Zealand date
-- [ ] F.4 Driver role, licence and vehicle details, driver verification
+- [x] F.4 Driver role, licence and vehicle details, driver verification (done 3 Dec 2026)
+  - Decisions D-199 to D-202: verified students only; full NZ licence only; licence photo uploaded, rego/WoF/insurance typed; licence number and plate encrypted and shown only through an audited "show" step; reminders 30 days before expiry, then Expired until checked again
+  - Students: **Driving** page (licence details and photo, cars, "Can offer rides?" with what is missing); staff: **Drivers** queue and driver page (licence photo, approve/reject driver and cars, suspend/reinstate, show numbers)
+  - The student's own verification ignores licence photos; closing an account suspends the driver, retires the cars and wipes the numbers
+  - Test data: student 1 approved driver with an approved car (WoF due in about 20 days), student 2 driver and car waiting
+  - User guide: new chapter 28 (2 pictures); chapter 16 updated
+  - 1506 tests pass in the full suite, with 84 new driver tests; 56 staff app tests (9 new); 54 of 55 deliberate breaks caught on the server (the survivor was a check that could never trigger, now removed) and 16 of 16 in the staff app; a 32-step browser test passed, and the audit log was checked for number leaks
+  - Open item: vault key rotation (`rewrap`) does not yet cover FarmConnect's encrypted files and numbers; do this before the first key rotation
 - [ ] F.5 Trips, seat bookings (no overbooking), cancellations and payment records (records only, no money handled)
 - [ ] F.6 Ratings, reports and moderation
 - [ ] F.7 Announcements, WhatsApp/Telegram group links with consent, notifications

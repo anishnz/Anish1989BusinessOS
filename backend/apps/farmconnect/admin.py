@@ -17,7 +17,7 @@ class _EditAdds:
         return super().has_add_permission(request, *args) or (
             self.has_module_permission(request) and request.user.has_perm(f"{opts.app_label}.change_{opts.model_name}"))
 
-from .models import College, Farm, FarmConnectSettings, Job, Region, Route
+from .models import College, DriverProfile, Farm, FarmConnectSettings, Job, Region, Route, Vehicle
 
 
 @admin.register(College)
@@ -96,3 +96,22 @@ class JobAdmin(_ReadOnly):
     list_display = ["title", "farm", "work_type", "start_date", "end_date", "status"]
     list_filter = ["status", "work_type"]
     search_fields = ["title", "farm__name"]
+
+
+@admin.register(DriverProfile)
+class DriverAdmin(_ReadOnly):
+    """Task F.4: drivers are checked in the staff app (/app/drivers). No licence numbers here."""
+
+    list_display = ["__str__", "status", "licence_number_hint", "licence_expires", "updated_at"]
+    list_filter = ["status"]
+    fields = ["student", "status", "licence_number_hint", "licence_expires", "reason", "reviewed_at"]
+
+
+@admin.register(Vehicle)
+class VehicleAdmin(_ReadOnly):
+    """Task F.4: no number plates here (only the last two characters)."""
+
+    list_display = ["__str__", "driver", "registration_hint", "passenger_seats", "rego_expires", "wof_expires", "status"]
+    list_filter = ["status"]
+    fields = ["driver", "make", "model", "year", "colour", "registration_hint", "passenger_seats", "rego_expires", "wof_expires",
+              "insured", "status", "reason", "reviewed_at"]

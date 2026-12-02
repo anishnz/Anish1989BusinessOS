@@ -41,6 +41,7 @@ VERIFY_MAX_AGE = 48 * 3600
 REMIND_DAYS = 30
 USERNAME_LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"  # no 0/o, 1/l/i
 OPEN = (S.PENDING_DOCUMENTS, S.UNDER_REVIEW, S.APPROVED, S.EXPIRED)  # statuses that follow the documents
+K = StudentDocument.Kind
 
 
 def current_settings() -> FarmConnectSettings:
@@ -255,13 +256,14 @@ def update_profile(profile: StudentProfile, data: dict, *, actor=None) -> list[s
     return changed
 
 
-def _can_upload(profile: StudentProfile) -> None:
+def _can_upload(profile: StudentProfile, kind: str) -> None:
     if profile.status == S.PENDING_EMAIL:
         raise ValidationError("Check your email first: open the link we sent you.")
     if profile.status in (S.REJECTED, S.SUSPENDED, S.CLOSED):
         raise ValidationError("Your account cannot upload documents now. Contact the FarmConnect team.")
-    if profile.documents.filter(status=D.UNDER_REVIEW).exists():
-        raise ValidationError("Your student ID is already being checked. Wait for the answer, or delete it and upload again.")
+    if profile.documents.filter(kind=kind, status=D.UNDER_REVIEW).exists():
+        what = "licence photo" if kind == K.DRIVER_LICENCE else "student ID"
+        raise ValidationError(f"Your {what} is already being checked. Wait for the answer, or delete it and upload again.")
 
 
 @transaction.atomic
@@ -269,7 +271,7 @@ def upload_document(profile: StudentProfile, upload, *, kind: str = StudentDocum
     profile = StudentProfile.objects.select_for_update().get(pk=profile.pk)
     if kind not in StudentDocument.Kind.values:
         raise ValidationError({"kind": "Unknown document type."})
-    _can_upload(profile)
+    _can_upload(profile, kind)
     data, content_type, name = files.check(upload)
     document = StudentDocument(student=profile, kind=kind, original_name=name, content_type=content_type)
     files.store(document, data)
@@ -278,7 +280,7 @@ def upload_document(profile: StudentProfile, upload, *, kind: str = StudentDocum
     except Exception:
         files.delete(document)  # no record, so no file either
         raise
-    if profile.status in (S.PENDING_DOCUMENTS, S.EXPIRED):
+    if kind == K.STUDENT_ID and profile.status in (S.PENDING_DOCUMENTS, S.EXPIRED):
         profile.status = S.UNDER_REVIEW
         profile.save(update_fields=["status", "updated_at"])
     audit("farmconnect.document_upload", target=document, actor=actor, metadata={"kind": kind, "size": document.size})
@@ -293,18 +295,24 @@ def delete_document(document: StudentDocument, *, actor=None) -> None:
         profile = StudentProfile.objects.select_for_update().get(pk=document.student_id)
         files.delete(document)
         audit("farmconnect.document_delete", target=document, actor=actor)
+        kind = document.kind
         document.delete()
-        refresh_status(profile)
+        if kind == K.DRIVER_LICENCE:
+            from .drivers import licence_withdrawn
+
+            licence_withdrawn(profile)
+        else:
+            refresh_status(profile)
 
 
 # ---------------------------------------------------------------------------
 # Verification decisions
 # ---------------------------------------------------------------------------
 def refresh_status(profile: StudentProfile) -> StudentProfile:
-    """Work the account status out from the documents (only for accounts that follow them)."""
+    """Work the account status out from the student-ID documents (only for accounts that follow them; licence photos never count)."""
     if profile.status not in OPEN:
         return profile
-    docs = profile.documents.all()
+    docs = profile.documents.filter(kind=K.STUDENT_ID)
     if docs.filter(status=D.APPROVED).exists():
         status = S.APPROVED
     elif docs.filter(status=D.UNDER_REVIEW).exists():
@@ -328,29 +336,37 @@ def decide(document: StudentDocument, approve: bool, *, reason: str = "", expire
     if profile.user_id == getattr(actor, "pk", None):
         raise ValidationError("You cannot check your own document.")
     reason = _text(reason, "reason", "Reason", 300, required=not approve)
+    licence = document.kind == K.DRIVER_LICENCE
+    what = "licence" if licence else "student ID"
     if approve:
         try:
             expiry = expires_on if isinstance(expires_on, date) else date.fromisoformat(str(expires_on or "")[:10])
         except ValueError:
-            raise ValidationError({"expires_on": "Give the date the student ID expires, like 2027-12-31."}) from None
+            raise ValidationError({"expires_on": f"Give the date the {what} expires, like 2027-12-31."}) from None
         if expiry <= timezone.localdate():
-            raise ValidationError({"expires_on": "This student ID has already expired. Reject it and ask for a current one."})
-        # The older approved ID is replaced by this one
-        for old in profile.documents.filter(status__in=[D.APPROVED, D.EXPIRED]).exclude(pk=document.pk):
+            raise ValidationError({"expires_on": f"This {what} has already expired. Reject it and ask for a current one."})
+        # The older approved document of the same kind is replaced by this one
+        for old in profile.documents.filter(kind=document.kind, status__in=[D.APPROVED, D.EXPIRED]).exclude(pk=document.pk):
             old.status = D.REPLACED
             old.save(update_fields=["status"])
         document.status, document.expires_on, document.reason = D.APPROVED, expiry, ""
-        profile.verified_at = timezone.now()
-        profile.verified_by_email = _actor_email(actor)
-        profile.save(update_fields=["verified_at", "verified_by_email", "updated_at"])
+        if not licence:
+            profile.verified_at = timezone.now()
+            profile.verified_by_email = _actor_email(actor)
+            profile.save(update_fields=["verified_at", "verified_by_email", "updated_at"])
     else:
         document.status, document.reason = D.REJECTED, reason
     document.reviewed_by_email = _actor_email(actor)
     document.reviewed_at = timezone.now()
     document.save()
-    refresh_status(profile)
     audit("farmconnect.document_decision", target=document, actor=actor,
-          metadata={"decision": "approved" if approve else "rejected", "student": str(profile.pk)})
+          metadata={"decision": "approved" if approve else "rejected", "student": str(profile.pk), "kind": document.kind})
+    if licence:
+        from .drivers import licence_decided
+
+        licence_decided(document, approve, reason=reason, actor=actor)
+        return document
+    refresh_status(profile)
     schedule_email(profile, "approved" if approve else "rejected")
     return document
 
@@ -371,6 +387,10 @@ def set_account(profile: StudentProfile, action: str, *, reason: str = "", actor
         profile.status_reason = _text(reason, "reason", "Reason", 300, required=True)
         profile.status = ACCOUNT_ACTIONS[action]
         profile.save(update_fields=["status", "status_reason", "updated_at"])
+        if action == "suspend":  # task F.4: a suspended student cannot drive others either
+            from .drivers import suspend_for_account
+
+            suspend_for_account(profile, actor=actor)
     elif action == "reinstate":
         if profile.status not in ACCOUNT_ACTIONS.values():
             raise ValidationError("Only a Not eligible or Suspended account can be reinstated.")
@@ -411,6 +431,10 @@ def close_account(profile: StudentProfile, *, actor=None) -> StudentProfile:
     from .jobs import withdraw_all_for
 
     withdraw_all_for(profile)
+    # Task F.4: the licence number and number plates are deleted; the driver can no longer drive
+    from .drivers import close_for_account
+
+    close_for_account(profile, actor=actor)
     profile.status, profile.closed_at = S.CLOSED, now
     profile.save()
     user = profile.user
@@ -429,7 +453,8 @@ def close_account(profile: StudentProfile, *, actor=None) -> StudentProfile:
 def check_expiry(today: date | None = None) -> dict:
     today = today or timezone.localdate()
     expired = reminded = 0
-    for document in StudentDocument.objects.select_related("student").filter(status=D.APPROVED, expires_on__lte=today):
+    student_ids = StudentDocument.objects.select_related("student").filter(kind=K.STUDENT_ID)
+    for document in student_ids.filter(status=D.APPROVED, expires_on__lte=today):
         with transaction.atomic():
             document.status = D.EXPIRED
             document.save(update_fields=["status"])
@@ -438,7 +463,7 @@ def check_expiry(today: date | None = None) -> dict:
         schedule_email(document.student, "expired")
         expired += 1
     soon = today + timedelta(days=REMIND_DAYS)
-    for document in StudentDocument.objects.select_related("student").filter(status=D.APPROVED, expires_on__lte=soon, reminded_at__isnull=True):
+    for document in student_ids.filter(status=D.APPROVED, expires_on__lte=soon, reminded_at__isnull=True):
         document.reminded_at = timezone.now()
         document.save(update_fields=["reminded_at"])
         schedule_email(document.student, "expiring")
