@@ -12,6 +12,7 @@ export const NAV: NavItem[] = [
   { to: "/inbox", label: "Inbox", needs: "crm.view" },
   { to: "/products", label: "Products", needs: "products.view" },
   { to: "/enquiries", label: "Enquiries", needs: "events.view" },
+  { to: "/packages", label: "Packages", needs: "events.view" },
   { to: "/customers", label: "Customers", needs: "crm.view" },
   { to: "/website", label: "Website", needs: "websites.view" },
 ];

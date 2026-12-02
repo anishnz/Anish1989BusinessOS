@@ -198,6 +198,17 @@ class TestInstall:
             assert rows[3].activities.filter(kind="note").exists()
             assert not AuditEvent.objects.filter(action="events.enquiry_email").exists()
 
+    def test_packages_and_quotes(self, butchery):
+        """Task 3.2: three made-up packages; a sent quote with a draft version 2, and a sent quote with a discount."""
+        from apps.events.models import Package, Quote
+
+        with schema_context("test_butchery"):
+            assert Package.objects.count() == 3 and all("(test)" in p.name for p in Package.objects.all())
+            rows = sorted((q.enquiry.status, q.version, q.status) for q in Quote.objects.select_related("enquiry"))
+            assert rows == [("quoted", 1, "sent"), ("quoted", 2, "draft"), ("won", 1, "sent")]
+            won = Quote.objects.get(enquiry__status="won")
+            assert won.discount_kind == "percent" and won.total > 0 and won.lines.count() == 3
+
     def test_running_again_changes_nothing(self, butchery):
         assert services.install(only=["test_butchery"]) == ["Kathmandu Khasi Pasal: already there (not changed)"]
 

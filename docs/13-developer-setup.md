@@ -659,3 +659,13 @@ Industries: `butchery`, `restaurant`, `fast_food`, `catering`, `events`, `retail
 - Staff app: `pages/Enquiries.tsx`, `pages/EnquiryDetail.tsx`, `enquiries.ts` (form text, changed fields only, tabs, event date text), menu item **Enquiries** (events.view), **Make enquiry** in a chat.
 - Admin: Enquiry settings (Catering and events – View / Edit) and a read-only enquiry list. Test data: `_enquiries()` makes six enquiries per test business (one per status) and emails nobody.
 - Tests: `tests/test_enquiries.py`, `frontend/src/test/enquiries.test.ts`.
+
+## Packages and quotes (task 3.2)
+
+- Models in `apps.events`: `QuoteSettings` (pk=1: valid days, terms, next quote number), `Package`, `Quote` (one row per version: number, version, status draft/sent/replaced/cancelled, revision, discount, worked-out totals) and `QuoteLine` (a copy of name and price). Migration `events.0002_quotes`. A partial unique constraint allows one draft per quote number.
+- `quotes.py`: `clean_package()`, `create/update/delete_package()`, `save_settings()`, `totals()` (cents, half up; GST with `catalog.models.gst_in`), `clean_lines()`, `warnings()`, `create()` (locks the settings row for the number), `save_draft()` (needs the current `revision`), `mark_sent()` (replaces older sent versions; enquiry to Quoted), `new_version()`, `cancel()`, `delete_draft()`. `services.forget_customer()` also clears quote messages and cancel reasons.
+- New permission `events.configure` (packages and quote settings); default roles get it on the next migrate.
+- API in `quotes_api.py`: `/api/events/quote-settings/`, `packages/`, `packages/<id>/`, `enquiries/<id>/quotes/`, `quotes/<id>/` (GET, PUT, DELETE; 409 on an old revision), `quotes/<id>/send/`, `new-version/`, `cancel/`. The enquiry detail has a `quotes` list.
+- Staff app: `pages/Packages.tsx` (menu **Packages**), `pages/QuoteEditor.tsx` (`/quotes/<id>`), `quotes.ts` (totals in cents for the live preview, new lines, moving lines), **Quotes** card on the enquiry page.
+- Test data: `_quotes()` makes three "(test)" packages, a sent quote with a draft v2, and a sent quote with a discount.
+- Tests: `tests/test_quotes.py`, `frontend/src/test/quotes.test.ts`.

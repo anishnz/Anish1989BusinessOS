@@ -329,7 +329,7 @@ export interface EnquiryRow {
 
 export interface EnquiryActivity {
   id: number;
-  kind: "created" | "status" | "changed" | "note";
+  kind: "created" | "status" | "changed" | "note" | "quote";
   kind_label: string;
   text: string;
   by_email: string;
@@ -349,6 +349,7 @@ export interface Enquiry extends EnquiryRow {
   status_changed_at: string;
   activities: EnquiryActivity[];
   missing: string[];
+  quotes: QuoteRow[];
 }
 
 export interface Choice {
@@ -360,4 +361,66 @@ export interface EnquiryPage extends Page<EnquiryRow> {
   counts: Record<string, number>;
   statuses: Choice[];
   event_types: Choice[];
+}
+
+/** Per-guest packages and quotes (task 3.2). */
+export interface Package {
+  id: number;
+  name: string;
+  description: string;
+  items: string;
+  price_per_guest: string;
+  min_guests: number;
+  is_active: boolean;
+  sort_order: number;
+  updated_at: string;
+}
+
+export interface QuoteRow {
+  id: number;
+  label: string;
+  number: number;
+  version: number;
+  status: "draft" | "sent" | "replaced" | "cancelled";
+  status_label: string;
+  expired: boolean;
+  total: string;
+  valid_until: string;
+  sent_at: string | null;
+  sent_by_email: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface QuoteLine {
+  id?: number;
+  kind: "package" | "extra";
+  package: number | null;
+  name: string;
+  description: string;
+  quantity: string;
+  unit: "guest" | "hour" | "each";
+  unit_label?: string;
+  unit_price: string;
+  line_total?: string;
+}
+
+export interface Quote extends QuoteRow {
+  enquiry: number;
+  enquiry_name: string;
+  event_date: string | null;
+  revision: number;
+  guests: number | null;
+  notes: string;
+  terms: string;
+  discount_kind: "" | "amount" | "percent";
+  discount_value: string;
+  discount_reason: string;
+  subtotal: string;
+  discount_amount: string;
+  gst: string;
+  cancel_reason: string;
+  lines: QuoteLine[];
+  warnings: string[];
+  has_draft: number | null;
 }

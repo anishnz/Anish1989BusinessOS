@@ -116,6 +116,7 @@ class EnquiryActivity(models.Model):
         STATUS = "status", "Status changed"
         CHANGED = "changed", "Details changed"
         NOTE = "note", "Note"
+        QUOTE = "quote", "Quote"
 
     enquiry = models.ForeignKey(Enquiry, on_delete=models.CASCADE, related_name="activities")
     kind = models.CharField(max_length=20, choices=Kind.choices)
@@ -126,3 +127,140 @@ class EnquiryActivity(models.Model):
     class Meta:
         ordering = ["created_at", "id"]
         verbose_name_plural = "enquiry activities"
+
+
+# ---------------------------------------------------------------------------
+# Packages and quotes (task 3.2, D-171 and D-177 to D-180)
+# ---------------------------------------------------------------------------
+class QuoteSettings(models.Model):
+    """One row per business (pk=1)."""
+
+    valid_days = models.PositiveSmallIntegerField("Quotes are valid for (days)", default=14,
+                                                  help_text="Staff can change the date on each quote.")
+    terms = models.TextField("Terms on every quote", max_length=3000, blank=True,
+                             default="Prices are in NZ$ and include GST. The final number of guests is needed 7 days before the event.")
+    next_number = models.PositiveIntegerField(default=1)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "quote settings"
+        verbose_name_plural = "quote settings"
+
+    def __str__(self):
+        return "Quote settings"
+
+
+class Package(models.Model):
+    """A per-guest package, for example "Gold menu, NZ$45 per guest, at least 30 guests"."""
+
+    name = models.CharField(max_length=100)
+    description = models.TextField(max_length=1000, blank=True, help_text="One or two sentences for the customer.")
+    items = models.TextField(max_length=3000, blank=True, help_text="What is included, one item per line.")
+    price_per_guest = models.DecimalField(max_digits=9, decimal_places=2, help_text="NZ$ including GST.")
+    min_guests = models.PositiveIntegerField(default=1)
+    is_active = models.BooleanField("Offered", default=True)
+    sort_order = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["sort_order", "name", "id"]
+        constraints = [models.UniqueConstraint(models.functions.Lower("name"), name="events_package_name_unique")]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def audit_label(self) -> str:
+        return f"Package {self.name}"
+
+
+class Quote(models.Model):
+    """
+    One version of a quote. Q-12 version 1 is sent; a change makes Q-12
+    version 2 (a draft); when version 2 is sent, version 1 becomes Replaced.
+    A sent version never changes (D-178).
+    """
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        SENT = "sent", "Sent"
+        REPLACED = "replaced", "Replaced by a newer version"
+        CANCELLED = "cancelled", "Cancelled"
+
+    class Discount(models.TextChoices):
+        NONE = "", "No discount"
+        AMOUNT = "amount", "Amount (NZ$)"
+        PERCENT = "percent", "Percentage"
+
+    enquiry = models.ForeignKey(Enquiry, on_delete=models.PROTECT, related_name="quotes")
+    number = models.PositiveIntegerField()
+    version = models.PositiveSmallIntegerField(default=1)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT)
+    revision = models.PositiveIntegerField(default=1, help_text="Goes up on every save, so two people cannot overwrite each other.")
+
+    guests = models.PositiveIntegerField(null=True, blank=True)
+    valid_until = models.DateField()
+    notes = models.TextField("Message to the customer", max_length=3000, blank=True)
+    terms = models.TextField(max_length=3000, blank=True)
+
+    discount_kind = models.CharField(max_length=10, choices=Discount.choices, blank=True, default="")
+    discount_value = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    discount_reason = models.CharField(max_length=120, blank=True)
+
+    # Worked out on every save (prices include GST)
+    subtotal = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    discount_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    total = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    gst = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=SET_NULL_IN_BUSINESS, related_name="+")
+    sent_by_email = models.CharField(max_length=254, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    cancel_reason = models.CharField(max_length=200, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-number", "-version"]
+        constraints = [
+            models.UniqueConstraint(fields=["number", "version"], name="events_quote_number_version_unique"),
+            models.UniqueConstraint(fields=["number"], condition=models.Q(status="draft"), name="events_quote_one_draft_per_number"),
+        ]
+
+    def __str__(self):
+        return self.label
+
+    @property
+    def label(self) -> str:
+        return f"Q-{self.number:04d}" + (f" v{self.version}" if self.version > 1 else "")
+
+    @property
+    def audit_label(self) -> str:
+        return f"Quote {self.label}"
+
+
+class QuoteLine(models.Model):
+    class Kind(models.TextChoices):
+        PACKAGE = "package", "Package"
+        EXTRA = "extra", "Extra"
+
+    class Unit(models.TextChoices):
+        GUEST = "guest", "per guest"
+        HOUR = "hour", "per hour"
+        EACH = "each", "each"
+
+    quote = models.ForeignKey(Quote, on_delete=models.CASCADE, related_name="lines")
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    package = models.ForeignKey(Package, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    # A copy of the name and price at the time (D-061): changing a package never changes a quote
+    name = models.CharField(max_length=100)
+    description = models.TextField(max_length=3000, blank=True)
+    quantity = models.DecimalField(max_digits=9, decimal_places=2)
+    unit = models.CharField(max_length=10, choices=Unit.choices)
+    unit_price = models.DecimalField(max_digits=10, decimal_places=2)
+    line_total = models.DecimalField(max_digits=12, decimal_places=2)
+    sort_order = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["sort_order", "id"]

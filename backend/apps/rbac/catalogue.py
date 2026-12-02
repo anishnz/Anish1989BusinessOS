@@ -56,7 +56,7 @@ TENANT_MODULES = (
     Module("ai", "AI agents and automation", CRUD + ("configure", "execute_ai", "approve_ai")),
     Module("tickets", "Tickets and support", CRUD + ("assign",)),
     Module("referrals", "Referrals and rewards", CRUD + ("approve", "export")),
-    Module("events", "Catering and events", CRUD + ("approve", "export")),
+    Module("events", "Catering and events", CRUD + ("approve", "export", "configure")),
     Module("learning", "Courses and learning", CRUD + ("publish", "export")),
     Module("jobs", "Jobs and careers", CRUD + ("publish", "export")),
     Module("competitors", "Competitor intelligence", ("view", "create", "configure", "export")),

@@ -184,6 +184,7 @@ def _fill_business(spec: dict, index: int, pw: str) -> None:
     _own_domain(spec)
     _website(spec)
     _enquiries(spec, customers, users)
+    _quotes(users)
     _tickets(users)
 
 
@@ -532,6 +533,39 @@ def _enquiries(spec: dict, customers: list, users: dict) -> None:
         received = timezone.now() - timedelta(days=6 - n, hours=n)
         Enquiry.objects.filter(pk=enquiry.pk).update(created_at=received)
         enquiry.activities.filter(kind="created").update(created_at=received)
+
+
+def _quotes(users: dict) -> None:
+    """
+    Task 3.2: three made-up packages; the Quoted enquiry has a sent quote and a
+    draft version 2, the Won enquiry a sent quote with a discount.
+    """
+    from apps.events import quotes
+    from apps.events.models import Enquiry
+
+    staff = users.get("operations_manager") or users.get("business_owner")
+    silver = quotes.create_package({"name": "Silver menu (test)", "price_per_guest": "32", "min_guests": 20,
+                                    "description": "Made-up test package.", "items": "Veg pulao\nDal\nChicken curry\nSalad"}, actor=staff)
+    gold = quotes.create_package({"name": "Gold menu (test)", "price_per_guest": "45", "min_guests": 30,
+                                  "description": "Made-up test package.", "items": "Momo\nGoat curry\nPaneer\nRice and dal\nKheer"}, actor=staff)
+    quotes.create_package({"name": "Platinum menu (test)", "price_per_guest": "60", "min_guests": 50,
+                           "description": "Made-up test package.", "items": "Welcome drinks\nSekuwa\nGoat curry\nFish\nDesserts"}, actor=staff)
+    extras = [{"kind": "extra", "name": "Waiting staff", "unit": "hour", "quantity": "12", "unit_price": "38.50"},
+              {"kind": "extra", "name": "Delivery and set-up", "unit": "each", "quantity": "1", "unit_price": "120"}]
+    for status, package, discount in (("quoted", gold, None), ("won", silver, ("percent", "5", "Made-up repeat customer discount"))):
+        enquiry = Enquiry.objects.filter(status=status).order_by("id").first()
+        if enquiry is None:
+            continue
+        quote = quotes.create(enquiry, actor=staff)
+        data = {"revision": quote.revision, "guests": enquiry.guests, "valid_until": quote.valid_until.isoformat(),
+                "notes": "Made-up test quote.", "terms": quote.terms,
+                "lines": [{"kind": "package", "package": package.pk, "quantity": max(enquiry.guests or 0, package.min_guests)}, *extras]}
+        if discount:
+            data.update(discount_kind=discount[0], discount_value=discount[1], discount_reason=discount[2])
+        quote = quotes.save_draft(quote, data, actor=staff)
+        quotes.mark_sent(quote, actor=staff)
+        if status == "quoted":
+            quotes.new_version(quote, actor=staff)
 
 
 def _conversations(customers: list, users: dict) -> None:

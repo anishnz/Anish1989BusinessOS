@@ -8,6 +8,8 @@ import Customers from "./pages/Customers";
 import DashboardPage from "./pages/Dashboard";
 import Enquiries from "./pages/Enquiries";
 import EnquiryDetail from "./pages/EnquiryDetail";
+import Packages from "./pages/Packages";
+import QuoteEditor from "./pages/QuoteEditor";
 import Inbox from "./pages/Inbox";
 import Login from "./pages/Login";
 import MfaVerify from "./pages/MfaVerify";
@@ -51,6 +53,8 @@ export default function App() {
         <Route path="products" element={<Guard needs="products.view"><Products /></Guard>} />
         <Route path="enquiries" element={<Guard needs="events.view"><Enquiries /></Guard>} />
         <Route path="enquiries/:id" element={<Guard needs="events.view"><EnquiryDetail /></Guard>} />
+        <Route path="packages" element={<Guard needs="events.view"><Packages /></Guard>} />
+        <Route path="quotes/:id" element={<Guard needs="events.view"><QuoteEditor /></Guard>} />
         <Route path="customers" element={<Guard needs="crm.view"><Customers /></Guard>} />
         <Route path="website" element={<Guard needs="websites.view"><Website /></Guard>} />
         <Route path="nothing" element={<Nothing />} />

@@ -8,7 +8,7 @@ const base = {
   event_type: "wedding", event_type_label: "Wedding", event_date: "2026-12-12", start_time: "18:30:00", guests: 120,
   budget: "4500.00", customer: 3, conversation: null, created_at: "", updated_at: "", contact_name: "Sita", contact_phone: "+64211234567",
   contact_email: "", end_time: null, venue: "Mt Roskill hall", menu: "", dietary_needs: "", message: "", lost_reason: "",
-  status_changed_at: "", activities: [], missing: [],
+  status_changed_at: "", activities: [], missing: [], quotes: [],
 } as Enquiry;
 
 describe("enquiry helpers", () => {

@@ -1,6 +1,6 @@
 # 23. Event and catering enquiries
 
-*User guide, chapter 23 · Last updated 23 October 2026*
+*User guide, chapter 23 · Last updated 2 December 2026*
 
 **Who this is for:** staff who answer event and catering enquiries (Catering and events – View and Edit), and the owner who sets up the enquiry form.
 
@@ -101,4 +101,4 @@ The tabs show how many enquiries are in each step. **Open** shows New, Contacted
 
 - Enquiries hold personal details. When a customer's personal data is removed (chapter 5), the names, contact details, venue, food, dietary needs, messages and notes of their enquiries are removed too. The dates and numbers stay for reports.
 - The audit log records each new enquiry, change (only the names of the fields), status change and note, never the details themselves.
-- Quotes from enquiries come in the next task (3.2).
+- Quotes: click **+ New quote** on an enquiry (chapter 24).

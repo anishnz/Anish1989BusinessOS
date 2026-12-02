@@ -382,5 +382,9 @@ def forget_customer(sender, customer, **kwargs) -> None:
     rows = Enquiry.objects.filter(customer=customer)
     EnquiryActivity.objects.filter(enquiry__in=rows, kind=EnquiryActivity.Kind.NOTE).update(text="")
     EnquiryActivity.objects.filter(enquiry__in=rows, kind=EnquiryActivity.Kind.STATUS, text__startswith="Lost:").update(text="Lost")
+    from .models import Quote
+
+    Quote.objects.filter(enquiry__in=rows).update(notes="", cancel_reason="")
+    EnquiryActivity.objects.filter(enquiry__in=rows, kind=EnquiryActivity.Kind.QUOTE, text__contains=" cancelled: ").update(text="Quote cancelled")
     rows.update(contact_name="", contact_phone="", contact_email="", venue="", menu="", dietary_needs="", message="",
                 lost_reason="", conversation=None)

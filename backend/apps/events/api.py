@@ -57,14 +57,20 @@ class EnquirySerializer(serializers.ModelSerializer):
 class EnquiryDetailSerializer(EnquirySerializer):
     activities = ActivitySerializer(many=True, read_only=True)
     missing = serializers.SerializerMethodField()
+    quotes = serializers.SerializerMethodField()
 
     class Meta(EnquirySerializer.Meta):
         fields = EnquirySerializer.Meta.fields + [
             "contact_name", "contact_phone", "contact_email", "end_time", "venue", "menu", "dietary_needs", "message",
-            "lost_reason", "status_changed_at", "activities", "missing"]
+            "lost_reason", "status_changed_at", "activities", "missing", "quotes"]
 
     def get_missing(self, obj):
         return services.missing(obj)
+
+    def get_quotes(self, obj):
+        from .quotes_api import QuoteRowSerializer
+
+        return QuoteRowSerializer(obj.quotes.all(), many=True).data
 
 
 class _Base(APIView):

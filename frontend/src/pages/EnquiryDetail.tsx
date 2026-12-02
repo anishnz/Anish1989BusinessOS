@@ -1,11 +1,11 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 
-import { api, ApiError, when } from "../api";
+import { api, ApiError, money, when } from "../api";
 import { useAuth } from "../auth";
 import { useData } from "../components/useData";
 import { changes, eventWhen, toForm, type DetailField, type DetailForm } from "../enquiries";
-import type { Choice, Enquiry } from "../types";
+import type { Choice, Enquiry, Quote } from "../types";
 
 const STATUSES: Choice[] = [
   { value: "new", label: "New" },
@@ -46,6 +46,19 @@ export default function EnquiryDetail() {
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const editable = can("events.edit");
+  const navigate = useNavigate();
+
+  async function newQuote() {
+    setBusy(true);
+    setProblem("");
+    try {
+      const made = await api<Quote>(`/api/events/enquiries/${id}/quotes/`, { method: "POST" });
+      navigate(`/quotes/${made.id}`);
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : "Something went wrong.");
+      setBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (data) setForm(toForm(data));
@@ -148,6 +161,28 @@ export default function EnquiryDetail() {
         </div>
       )}
       {problem && <p className="error" role="alert">{problem}</p>}
+
+      <div className="card">
+        <div className="row">
+          <h2 style={{ margin: 0, marginRight: "auto" }}>Quotes</h2>
+          {can("events.create") && data.status !== "lost" && <button className="primary" disabled={busy} onClick={newQuote}>+ New quote</button>}
+        </div>
+        {data.quotes.length === 0 ? <p className="muted">No quotes yet.</p> : (
+          <table style={{ marginTop: 8 }}>
+            <thead><tr><th>Quote</th><th>Status</th><th>Valid until</th><th className="num">Total</th></tr></thead>
+            <tbody>
+              {data.quotes.map((q) => (
+                <tr key={q.id}>
+                  <td><Link to={`/quotes/${q.id}`}>{q.label}</Link></td>
+                  <td>{q.expired ? "Expired" : q.status_label}</td>
+                  <td>{q.valid_until}</td>
+                  <td className="num">{money(q.total)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
 
       <div className="two">
         <form className="card" onSubmit={save}>

@@ -1,6 +1,6 @@
 # 9. The staff app
 
-*User guide, chapter 9 · Last updated 23 October 2026*
+*User guide, chapter 9 · Last updated 2 December 2026*
 
 **Who this is for:** counter staff, kitchen staff, managers and owners.
 
@@ -33,6 +33,7 @@ You only see the pages your role allows:
 | **Inbox** | Customers – View. A blue number shows unread chats. |
 | **Products** | Products – View |
 | **Enquiries** | Catering and events – View. Event and catering enquiries (chapter 23). |
+| **Packages** | Catering and events – View (changing them needs – Configure). Per-guest packages and quote settings (chapter 24). |
 | **Customers** | Customers – View |
 | **Website** | Websites – View. Write and publish the business's website (chapter 22). |
 | **Classic admin** | Always shown. It opens the full admin for settings, roles and users. |
