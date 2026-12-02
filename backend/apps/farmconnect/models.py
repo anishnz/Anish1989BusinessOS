@@ -12,7 +12,7 @@ import uuid
 from django.conf import settings
 from django.db import models
 
-from apps.core.business import PROTECT_IN_BUSINESS
+from apps.core.business import PROTECT_IN_BUSINESS, SET_NULL_IN_BUSINESS
 
 
 class FarmConnectSettings(models.Model):
@@ -40,6 +40,20 @@ class College(models.Model):
 
     class Meta:
         ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class Region(models.Model):
+    """Task F.2: work regions (e.g. Tauranga, Te Puke). Kept by staff; F.3 links farms and jobs to them."""
+
+    name = models.CharField(max_length=80, unique=True)
+    active = models.BooleanField(default=True)
+    sort_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["sort_order", "name"]
 
     def __str__(self):
         return self.name
@@ -74,6 +88,11 @@ class StudentProfile(models.Model):
     college = models.ForeignKey(College, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     course = models.CharField(max_length=150, blank=True)
     study_ends = models.DateField(null=True, blank=True)
+
+    # Task F.2: work preferences (desired hours are a wish, never a promise or a visa ruling, D-191)
+    preferred_region = models.ForeignKey(Region, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    desired_weekly_hours = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    available_from = models.DateField(null=True, blank=True)
 
     declared_nepali_student = models.BooleanField(default=False)
     terms_accepted_at = models.DateTimeField()
@@ -145,3 +164,93 @@ class StudentDocument(models.Model):
     @property
     def audit_label(self) -> str:
         return f"Document {self.pk}"
+
+
+# ---------------------------------------------------------------------------
+# Task F.2: availability and hours
+# ---------------------------------------------------------------------------
+class Availability(models.Model):
+    """One weekly time slot the student can work (several per day are allowed, but they must not overlap)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    student = models.ForeignKey(StudentProfile, on_delete=models.CASCADE, related_name="availability")
+    weekday = models.PositiveSmallIntegerField(help_text="0 = Monday, 6 = Sunday")
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+    effective_from = models.DateField(null=True, blank=True)
+    effective_until = models.DateField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["weekday", "start_time"]
+        verbose_name_plural = "availability"
+        constraints = [
+            models.CheckConstraint(condition=models.Q(weekday__lte=6), name="fc_availability_weekday"),
+            models.CheckConstraint(condition=models.Q(end_time__gt=models.F("start_time")), name="fc_availability_times"),
+        ]
+
+    def __str__(self):
+        return f"{self.weekday} {self.start_time}-{self.end_time}"
+
+
+class AvailabilityException(models.Model):
+    """A date or date range that differs from the weekly pattern (exams, holidays, timetable changes)."""
+
+    class Kind(models.TextChoices):
+        UNAVAILABLE = "unavailable", "Not available"
+        AVAILABLE = "available", "Extra time available"
+
+    class Reason(models.TextChoices):
+        EXAM = "exam", "Exams"
+        HOLIDAY = "holiday", "Holiday"
+        TIMETABLE = "timetable", "Timetable change"
+        PERSONAL = "personal", "Personal"
+        OTHER = "other", "Other"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    student = models.ForeignKey(StudentProfile, on_delete=models.CASCADE, related_name="exceptions")
+    start_date = models.DateField()
+    end_date = models.DateField()
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    start_time = models.TimeField(null=True, blank=True)
+    end_time = models.TimeField(null=True, blank=True)
+    reason = models.CharField(max_length=20, choices=Reason.choices)
+    note = models.CharField(max_length=200, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["start_date", "start_time"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(end_date__gte=models.F("start_date")), name="fc_exception_dates"),
+        ]
+
+
+class WorkHoursRecord(models.Model):
+    """Scheduled and actual hours for one day, entered by staff (D-190). Desired hours live on the profile."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    student = models.ForeignKey(StudentProfile, on_delete=models.CASCADE, related_name="hours")
+    date = models.DateField()
+    scheduled_hours = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    actual_hours = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    note = models.CharField(max_length=300, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=SET_NULL_IN_BUSINESS, related_name="+")
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=SET_NULL_IN_BUSINESS, related_name="+")
+    flagged = models.BooleanField(default=False)
+    flag_note = models.CharField(max_length=300, blank=True)
+    flagged_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-date", "-created_at"]
+        indexes = [models.Index(fields=["student", "date"])]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(scheduled_hours__isnull=False) | models.Q(actual_hours__isnull=False),
+                                   name="fc_hours_some_value"),
+        ]
+
+    @property
+    def audit_label(self) -> str:
+        return f"Hours {self.date} for {self.student}"

@@ -309,6 +309,16 @@ def test_farmconnect_test_business(demo_password, settings, tmp_path, monkeypatc
                                    "expired", "suspended", "pending_email"])
         assert all(p.user.email.endswith(".example.com") for p in StudentProfile.objects.select_related("user"))
         assert not StudentProfile.objects.exclude(status="pending_email").filter(public_username__isnull=True).exists()
+        # Task F.2: regions, and availability and hours only for the two verified students
+        from apps.farmconnect.models import Availability, AvailabilityException, Region, WorkHoursRecord
+
+        assert list(Region.objects.values_list("name", flat=True)) == ["Tauranga", "Te Puke", "Katikati", "Matamata"]
+        verified = set(StudentProfile.objects.filter(status="approved").values_list("pk", flat=True))
+        assert set(Availability.objects.values_list("student", flat=True)) == verified and Availability.objects.count() == 7
+        assert set(AvailabilityException.objects.values_list("student", flat=True)) == verified
+        assert WorkHoursRecord.objects.count() == 21 and WorkHoursRecord.objects.filter(flagged=True).count() == 2  # one each
+        assert not WorkHoursRecord.objects.filter(actual_hours__isnull=True).exists()
+        assert StudentProfile.objects.filter(status="approved", desired_weekly_hours__isnull=False, preferred_region__isnull=False).count() == 2
     folder = tmp_path / "media" / "test_farmconnect" / "farmconnect"
     assert len(list(folder.iterdir())) == 7  # one test picture each for the seven who uploaded
     services.remove(actor_email="boss@platform.test")

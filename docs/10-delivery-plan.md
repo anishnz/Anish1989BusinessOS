@@ -84,7 +84,7 @@ Tasks (agreed 23 October 2026; one shared Events module, bank transfer with paym
 Requirements: [FarmConnect handover](reference/08-farmconnect-handover.md). Decisions D-181 to D-184 (2 December 2026): a module inside Business OS, the current stack, task 3.2 first, accounts and verification first. Phase 1 has no payments, no employer logins, no mobile app and no AI matching.
 
 - [ ] F.1 Accounts and verification: student sign-up, email check, profile with generated IDs, private document upload, verification queue with reasons, account and document statuses, expiry reminders
-- [ ] F.2 Weekly availability, exceptions, and desired, scheduled and actual hours kept separate
+- [x] F.2 Weekly availability, exceptions, and desired, scheduled and actual hours kept separate (done 2 Dec 2026)
 - [ ] F.3 Regions and routes, farms, job listings, job search and applications
 - [ ] F.4 Driver role, licence and vehicle details, driver verification
 - [ ] F.5 Trips, seat bookings (no overbooking), cancellations and payment records (records only, no money handled)

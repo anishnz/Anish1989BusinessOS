@@ -17,6 +17,8 @@ export const NAV: NavItem[] = [
   { to: "/website", label: "Website", needs: "websites.view" },
   { to: "/students", label: "Students", needs: "farmconnect.view" },
   { to: "/student", label: "My account", needs: "farmconnect.student" },
+  { to: "/student/availability", label: "My availability", needs: "farmconnect.student" },
+  { to: "/student/hours", label: "My hours", needs: "farmconnect.student" },
 ];
 
 export function visibleNav(usable: string[]): NavItem[] {

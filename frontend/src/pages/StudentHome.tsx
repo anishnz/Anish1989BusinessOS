@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 
 import { api, ApiError, when } from "../api";
 import { useAuth } from "../auth";
@@ -103,6 +104,15 @@ export default function StudentHome() {
         <h2 style={{ marginTop: 0 }}>Public name</h2>
         <p style={{ margin: 0 }}>{data.public_username ? <>Username <strong>{data.public_username}</strong> · student code <strong>{data.student_code}</strong></> : "Your username is made when you check your email."}</p>
         <p className="muted small">Only the username and the verified badge are shown to others.</p>
+      </div>
+
+      <div className="card">
+        <h2 style={{ marginTop: 0 }}>Work</h2>
+        <p style={{ margin: 0 }} className="row">
+          <Link to="/student/availability" className="button">My availability</Link>
+          <Link to="/student/hours" className="button">My hours</Link>
+        </p>
+        {data.status !== "approved" && <p className="muted small">You can set your availability after your account is verified.</p>}
       </div>
 
       <div className="card">

@@ -34,6 +34,7 @@ MODEL_MODULES = {
     "events.enquiry": "events",
     "farmconnect.college": "farmconnect",  # task F.1: colleges and settings, change with FarmConnect – Edit
     "farmconnect.farmconnectsettings": "farmconnect",
+    "farmconnect.region": "farmconnect",  # task F.2
 }
 
 DJANGO_ACTIONS = {"view": "view", "add": "create", "change": "edit", "delete": "delete"}

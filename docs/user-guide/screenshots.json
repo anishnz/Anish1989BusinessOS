@@ -30,5 +30,8 @@
   {"name": "farmconnect-join", "site": "business", "path": "/app/join", "width": 900, "height": 1200, "wait_for": "h1:text-is('Join Nepal Student FarmConnect NZ')"},
   {"name": "farmconnect-students", "site": "business", "path": "/app/students", "width": 1300, "height": 700, "wait_for": "main table td a", "selector": "main"},
   {"name": "farmconnect-student", "site": "business", "path": "/app/student", "width": 1100, "height": 1500, "wait_for": "h2:text-is('Student ID')", "selector": "main"},
+  {"name": "farmconnect-availability", "site": "business", "path": "/app/student/availability", "width": 1100, "height": 1700, "wait_for": "h2:text-is('Every week')", "selector": "main"},
+  {"name": "farmconnect-hours", "site": "business", "path": "/app/student/hours", "width": 1100, "height": 1300, "wait_for": "h2:text-is('Each day')", "selector": "main"},
+  {"name": "farmconnect-staff-hours", "site": "business", "path": "/app/students?status=approved", "width": 1300, "height": 1800, "wait_for": "main table td a", "steps": [{"click": "main table td a", "wait_for": "h2:text-is('Hours')"}], "selector": "main"},
   {"name": "test-data", "site": "platform", "path": "/platform/test-data/?business=test_butchery", "selector": "#content"}
 ]

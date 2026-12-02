@@ -7,7 +7,7 @@ from django.urls import reverse
 from apps.core.business import BusinessOnlyAdminMixin
 
 from . import services
-from .models import College, FarmConnectSettings
+from .models import College, FarmConnectSettings, Region
 
 
 @admin.register(College)
@@ -34,3 +34,16 @@ class FarmConnectSettingsAdmin(BusinessOnlyAdminMixin, admin.ModelAdmin):
         if not self.has_view_or_change_permission(request):
             raise PermissionDenied
         return redirect(reverse("admin:farmconnect_farmconnectsettings_change", args=[services.current_settings().pk]))
+
+
+@admin.register(Region)
+class RegionAdmin(BusinessOnlyAdminMixin, admin.ModelAdmin):
+    """Task F.2: work regions students can prefer (F.3 adds farms and jobs to them)."""
+
+    list_display = ["name", "active", "sort_order"]
+    list_editable = ["active", "sort_order"]
+    list_filter = ["active"]
+    search_fields = ["name"]
+
+    def has_delete_permission(self, request, obj=None):
+        return False  # switch a region off instead: students point to it

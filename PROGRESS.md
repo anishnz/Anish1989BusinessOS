@@ -12,7 +12,7 @@ Open a new chat in the ERP CRM project and type:
 
 ## Current stage
 
-**Step 1 (shared core) is complete** (tasks 1.1 to 1.17, 22 October 2026). Still open for the Step 1 "done" check: a real WhatsApp test message through Meta (guide 7.8). Now: **Step 2, ordering flow**. Tasks 2.1 (pickup and delivery), 2.2 (stock), 2.3 (WhatsApp messages about orders) 2.4 (AI order taking on WhatsApp), 2.5 (quick reorder and hand-over), 2.6 (live order board), 2.7 (daily owner summary and star feedback), 2.8 (own domains with DNS check and HTTPS) and 2.9 (website and editor), and the extra task 1.18 (test data, Log in as, safer deleting) are done. Still open for the Step 2 "done" check: real pilot orders through WhatsApp for one week. Now: **Step 3, enquiry, quote and booking flow** (tasks 3.1 to 3.6 agreed 23 October 2026). Tasks 3.1 and 3.2 are done. FarmConnect F.1 is done. Next: F.2 (availability and hours); Step 3 tasks 3.3 to 3.6 wait (D-182). See [docs/10-delivery-plan.md](docs/10-delivery-plan.md) and [docs/13-developer-setup.md](docs/13-developer-setup.md).
+**Step 1 (shared core) is complete** (tasks 1.1 to 1.17, 22 October 2026). Still open for the Step 1 "done" check: a real WhatsApp test message through Meta (guide 7.8). Now: **Step 2, ordering flow**. Tasks 2.1 (pickup and delivery), 2.2 (stock), 2.3 (WhatsApp messages about orders) 2.4 (AI order taking on WhatsApp), 2.5 (quick reorder and hand-over), 2.6 (live order board), 2.7 (daily owner summary and star feedback), 2.8 (own domains with DNS check and HTTPS) and 2.9 (website and editor), and the extra task 1.18 (test data, Log in as, safer deleting) are done. Still open for the Step 2 "done" check: real pilot orders through WhatsApp for one week. Now: **Step 3, enquiry, quote and booking flow** (tasks 3.1 to 3.6 agreed 23 October 2026). Tasks 3.1 and 3.2 are done. FarmConnect F.1 and F.2 are done. Next: F.3 (farms, job listings and applications); Step 3 tasks 3.3 to 3.6 wait (D-182). See [docs/10-delivery-plan.md](docs/10-delivery-plan.md) and [docs/13-developer-setup.md](docs/13-developer-setup.md).
 
 ## Documentation
 
@@ -317,7 +317,13 @@ Requirements: [FarmConnect handover](docs/reference/08-farmconnect-handover.md).
   - Test data: a seventh test business, Nepal Student FarmConnect NZ (test), with 3 colleges and 9 made-up students in every step (grey test pictures, no emails)
   - User guide: new chapter 25 (3 pictures); chapter 16 updated
   - 1244 tests pass in the full suite, with 69 FarmConnect tests; 27 staff app tests (4 new); 62 of 66 deliberate breaks caught (10 after stronger tests); 4 checks that could never fire were removed; all 10 breaks of the staff app helpers caught; also fixed: deleting a business user failed after the new student link
-- [ ] F.2 Weekly availability, exceptions, and desired, scheduled and actual hours kept separate
+- [x] F.2 Weekly availability, exceptions, and desired, scheduled and actual hours kept separate (done 2 Dec 2026)
+  - Decisions D-190 to D-193: staff enter scheduled and actual hours, the student sees them and can flag a wrong entry; no hour limit (notice only); a staff-kept region list; exact start and end times only
+  - Students: **My availability** (weekly times, date changes, work preferences) and **My hours** (week totals, "This looks wrong"); only verified students can change availability
+  - Staff: Availability and Hours cards on the student page (Hours needs FarmConnect – Edit); Regions in the admin pages
+  - Test data: 4 regions; the 2 verified test students have weekly times, an exam date change and three weeks of hours, one entry flagged each
+  - User guide: new chapter 26 (3 pictures); chapter 16 updated
+  - 1331 tests pass in the full suite, with 87 new availability and hours tests; 39 staff app tests (12 new); 37 of 38 deliberate breaks caught on the server (the survivor was a check that could never run, now removed) and 12 of 12 in the staff app; a 28-step browser test of the test business passed (student, unverified student, owner, Verification Officer, another business)
 - [ ] F.3 Regions and routes, farms, job listings, job search and applications
 - [ ] F.4 Driver role, licence and vehicle details, driver verification
 - [ ] F.5 Trips, seat bookings (no overbooking), cancellations and payment records (records only, no money handled)

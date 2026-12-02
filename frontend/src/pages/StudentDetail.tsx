@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 
 import { api, when } from "../api";
 import { useAuth } from "../auth";
+import StudentWorkCards from "../components/StudentWorkCards";
 import { useData } from "../components/useData";
 import { fileSize, tone } from "../farmconnect";
 import type { StudentDocument, StudentProfile } from "../types";
@@ -106,6 +107,8 @@ export default function StudentDetail() {
           )}
         </div>
       </div>
+
+      {data.status !== "closed" && id && <StudentWorkCards studentId={id} />}
 
       {can("farmconnect.edit") && data.status !== "closed" && (
         <div className="card">

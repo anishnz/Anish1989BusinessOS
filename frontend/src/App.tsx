@@ -10,8 +10,10 @@ import Enquiries from "./pages/Enquiries";
 import EnquiryDetail from "./pages/EnquiryDetail";
 import Join from "./pages/Join";
 import Packages from "./pages/Packages";
+import StudentAvailability from "./pages/StudentAvailability";
 import StudentDetail from "./pages/StudentDetail";
 import StudentHome from "./pages/StudentHome";
+import StudentHours from "./pages/StudentHours";
 import Students from "./pages/Students";
 import VerifyEmail from "./pages/VerifyEmail";
 import QuoteEditor from "./pages/QuoteEditor";
@@ -67,6 +69,8 @@ export default function App() {
         <Route path="students" element={<Guard needs="farmconnect.view"><Students /></Guard>} />
         <Route path="students/:id" element={<Guard needs="farmconnect.view"><StudentDetail /></Guard>} />
         <Route path="student" element={<Guard needs="farmconnect.student"><StudentHome /></Guard>} />
+        <Route path="student/availability" element={<Guard needs="farmconnect.student"><StudentAvailability /></Guard>} />
+        <Route path="student/hours" element={<Guard needs="farmconnect.student"><StudentHours /></Guard>} />
         <Route path="nothing" element={<Nothing />} />
         <Route path="*" element={<Nothing notFound />} />
       </Route>

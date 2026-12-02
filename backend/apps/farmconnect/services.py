@@ -403,6 +403,10 @@ def close_account(profile: StudentProfile, *, actor=None) -> StudentProfile:
     profile.first_name, profile.middle_name, profile.last_name = "Closed", "", "account"
     profile.nz_mobile = profile.whatsapp = profile.telegram = profile.course = profile.status_reason = ""
     profile.college, profile.study_ends = None, None
+    # Task F.2: the weekly pattern and wishes go too; hours records stay as the work history
+    profile.availability.all().delete()
+    profile.exceptions.all().delete()
+    profile.preferred_region, profile.desired_weekly_hours, profile.available_from = None, None, None
     profile.status, profile.closed_at = S.CLOSED, now
     profile.save()
     user = profile.user

@@ -493,3 +493,76 @@ export interface College {
   name: string;
   city: string;
 }
+
+/** FarmConnect availability and hours (task F.2). */
+export interface Region {
+  id: number;
+  name: string;
+}
+
+export interface AvailabilityPreferences {
+  preferred_region: number | null;
+  preferred_region_name: string;
+  desired_weekly_hours: string | null;
+  available_from: string | null;
+}
+
+export interface AvailabilitySlot {
+  id: string;
+  weekday: number;
+  weekday_name: string;
+  start_time: string;
+  end_time: string;
+  hours: string;
+  effective_from: string | null;
+  effective_until: string | null;
+}
+
+export type ExceptionKind = "unavailable" | "available";
+export type ExceptionReason = "exam" | "holiday" | "timetable" | "personal" | "other";
+
+export interface AvailabilityException {
+  id: string;
+  start_date: string;
+  end_date: string;
+  kind: ExceptionKind;
+  start_time: string | null;
+  end_time: string | null;
+  reason: ExceptionReason;
+  reason_label: string;
+  note: string;
+}
+
+export interface MyAvailability {
+  slots: AvailabilitySlot[];
+  exceptions: AvailabilityException[];
+  weekly_hours: string;
+}
+
+export interface StaffAvailability extends MyAvailability {
+  preferences: AvailabilityPreferences;
+}
+
+export interface HoursRecord {
+  id: string;
+  date: string;
+  scheduled_hours: string | null;
+  actual_hours: string | null;
+  note: string;
+  flagged: boolean;
+  flag_note: string;
+  flagged_at: string | null;
+  created_by_name: string;
+  updated_at: string;
+}
+
+export interface HoursWeek {
+  week_start: string;
+  scheduled: string;
+  actual: string;
+}
+
+export interface HoursList {
+  records: HoursRecord[];
+  weeks: HoursWeek[];
+}

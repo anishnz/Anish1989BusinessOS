@@ -156,6 +156,14 @@ STUDENTS = [
 ]
 
 
+# Task F.2: work regions, and for each approved student: weekly slots (weekday, start, end) and desired hours
+REGIONS = ["Tauranga", "Te Puke", "Katikati", "Matamata"]
+STUDENT_WEEKS = {
+    0: ([(0, "08:00", "16:30"), (2, "08:00", "16:30"), (5, "07:30", "15:00")], "20"),
+    1: ([(1, "09:00", "13:00"), (3, "09:00", "13:00"), (4, "12:00", "18:00"), (6, "08:00", "14:00")], "18.5"),
+}
+
+
 def student_email(n: int) -> str:
     return f"student{n + 1}@farmconnect-test.example.com"
 

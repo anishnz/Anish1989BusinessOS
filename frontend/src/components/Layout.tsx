@@ -61,7 +61,7 @@ export default function Layout() {
       <nav className={`side${open ? " open" : ""}`} aria-label="Main menu">
         <div className="brand" title={perms?.business?.name}><span className="label">{perms?.business?.name ?? "Business OS"}</span></div>
         {items.map((item) => (
-          <NavLink key={item.to} to={item.to} end={item.to === "/"} className="nav" title={item.label}>
+          <NavLink key={item.to} to={item.to} end={item.to === "/" || item.to === "/student"} className="nav" title={item.label}>
             <span className="icon" aria-hidden="true">{ICONS[item.to]}</span>
             <span className="label">{item.label}</span>
             {item.to === "/inbox" && unread > 0 && <span className="pill on badge" aria-label={`${unread} unread`}>{unread}</span>}

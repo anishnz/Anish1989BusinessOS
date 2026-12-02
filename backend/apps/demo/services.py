@@ -597,10 +597,12 @@ def _farmconnect(users: dict, pw: str) -> None:
     the addresses are example.com).
     """
     from apps.farmconnect import services as fc
-    from apps.farmconnect.models import College
+    from apps.farmconnect.models import College, Region
 
     for name, city in data.COLLEGES:
         College.objects.create(name=name, city=city)
+    for n, name in enumerate(data.REGIONS, start=1):
+        Region.objects.create(name=name, sort_order=n)
     college = College.objects.order_by("id").first()
     checker = users.get("verification_officer") or users.get("business_owner")
     today = timezone.localdate()
@@ -636,6 +638,35 @@ def _students(college, checker, today, picture: bytes, pw: str) -> None:
             fc.check_expiry()
         if status == "suspended":
             fc.set_account(StudentProfile.objects.get(pk=profile.pk), "suspend", reason="Made-up reason: test of a suspended account", actor=checker)
+        if n in data.STUDENT_WEEKS:
+            _student_week(StudentProfile.objects.get(pk=profile.pk), n, checker, today)
+
+
+def _student_week(profile, n: int, checker, today) -> None:
+    """Task F.2: weekly slots, one exam week, and three weeks of hours (one entry flagged by the student)."""
+    from datetime import time
+
+    from apps.farmconnect import availability as av
+    from apps.farmconnect.models import Region
+
+    slots, desired = data.STUDENT_WEEKS[n]
+    av.update_preferences(profile, {"preferred_region": Region.objects.order_by("sort_order")[n % 2].pk, "desired_weekly_hours": desired,
+                                    "available_from": today.isoformat()})
+    for weekday, start, end in slots:
+        av.add_slot(profile, {"weekday": weekday, "start_time": start, "end_time": end})
+    exam = today + timedelta(days=21 + 7 * n)
+    av.add_exception(profile, {"start_date": exam.isoformat(), "end_date": (exam + timedelta(days=4)).isoformat(), "kind": "unavailable",
+                               "reason": "exam", "note": "Made-up exam week"})
+    monday = av.week_start(today)
+    records = []
+    for week in (3, 2, 1):
+        for weekday, start, end in slots:
+            day = monday - timedelta(weeks=week) + timedelta(days=weekday)
+            planned = av.slot_hours(time.fromisoformat(start), time.fromisoformat(end))
+            actual = planned - (1 if (week + weekday) % 3 == 0 else 0)
+            records.append(av.add_hours(profile, {"date": day.isoformat(), "scheduled_hours": str(planned), "actual_hours": str(actual)},
+                                        actor=checker))
+    av.flag_hours(records[-1], "Made-up flag: I worked one hour more that day", actor=profile.user)
 
 
 def _conversations(customers: list, users: dict) -> None:

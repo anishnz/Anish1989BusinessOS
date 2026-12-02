@@ -7,7 +7,7 @@ Anish1989 Business OS is a multi-tenant SaaS platform for small and medium busin
 | Item | Value |
 |---|---|
 | Owner | Anish Shrestha |
-| Stage | Steps 1 and 2 complete; Step 3: tasks 3.1 and 3.2 done; FarmConnect: task F.1 done |
+| Stage | Steps 1 and 2 complete; Step 3: tasks 3.1 and 3.2 done; FarmConnect: tasks F.1 and F.2 done |
 | Last updated | 2 December 2026 |
 | First pilot target | Gorkha Butchery, Auckland |
 
@@ -75,6 +75,6 @@ The original specifications that shaped this project are kept in [`docs/referenc
 5. [Business blueprint v1.0](docs/reference/05-business-blueprint-v1.0.md): the MVP, pilot and 12-week plan
 6. [Referral and rewards engine](docs/reference/06-referral-rewards-engine.md)
 7. [Businesses that can use the system](docs/reference/07-businesses-that-can-use-the-system.md)
-8. [Nepal Student FarmConnect NZ handover](docs/reference/08-farmconnect-handover.md): student carpools and farm jobs (tasks F.1 to F.8; F.1 accounts and verification done)
+8. [Nepal Student FarmConnect NZ handover](docs/reference/08-farmconnect-handover.md): student carpools and farm jobs (tasks F.1 to F.8; F.1 accounts and verification and F.2 availability and hours done)
 
 When documents disagree, **Master specification v2.0** and the **Decisions** document take priority.

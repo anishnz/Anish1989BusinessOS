@@ -384,3 +384,196 @@ def portal_codes(user) -> list[str]:
         return []
     profile = services.profile_of(user)
     return ["farmconnect.student"] if profile is not None and profile.status != S.CLOSED else []
+
+
+# ---------------------------------------------------------------------------
+# Task F.2: availability, preferences and hours
+#
+#   GET  regions/                          active regions (student or staff login)
+#   GET/PATCH me/preferences/              preferred region, desired weekly hours, start date
+#   GET/POST me/availability/              weekly slots, exceptions and the weekly total
+#   PATCH/DELETE me/availability/<id>/
+#   POST me/availability-exceptions/       PATCH/DELETE me/availability-exceptions/<id>/
+#   GET  me/hours/                         scheduled and actual hours (entered by staff)
+#   POST me/hours/<id>/flag/               {"note"}: tell staff an entry is wrong
+#   GET  students/<id>/availability/       farmconnect.view
+#   GET/POST students/<id>/hours/          farmconnect.view / farmconnect.edit
+#   PATCH/DELETE hours/<id>/               farmconnect.edit (a change clears the flag)
+# ---------------------------------------------------------------------------
+from . import availability as av  # noqa: E402
+from .models import Availability, AvailabilityException, Region, WorkHoursRecord  # noqa: E402
+
+
+def _forbidden(message: str) -> Response:
+    return Response({"detail": message}, status=status.HTTP_403_FORBIDDEN)
+
+
+def _hm(value) -> str | None:
+    return None if value is None else value.strftime("%H:%M")
+
+
+def slot_data(slot: Availability) -> dict:
+    return {"id": str(slot.pk), "weekday": slot.weekday, "weekday_name": av.WEEKDAYS[slot.weekday], "start_time": _hm(slot.start_time),
+            "end_time": _hm(slot.end_time), "hours": av.hours_text(av.slot_hours(slot.start_time, slot.end_time)),
+            "effective_from": slot.effective_from, "effective_until": slot.effective_until}
+
+
+def exception_data(item: AvailabilityException) -> dict:
+    return {"id": str(item.pk), "start_date": item.start_date, "end_date": item.end_date, "kind": item.kind, "kind_label": item.get_kind_display(),
+            "start_time": _hm(item.start_time), "end_time": _hm(item.end_time), "reason": item.reason, "reason_label": item.get_reason_display(),
+            "note": item.note}
+
+
+def hours_data(record: WorkHoursRecord) -> dict:
+    by = record.created_by
+    return {"id": str(record.pk), "date": record.date, "scheduled_hours": av.hours_text(record.scheduled_hours),
+            "actual_hours": av.hours_text(record.actual_hours), "note": record.note, "flagged": record.flagged, "flag_note": record.flag_note,
+            "flagged_at": record.flagged_at, "created_by_name": (by.get_full_name() or by.email) if by else "", "updated_at": record.updated_at}
+
+
+def preferences_data(profile: StudentProfile) -> dict:
+    return {"preferred_region": profile.preferred_region_id, "preferred_region_name": profile.preferred_region.name if profile.preferred_region else "",
+            "desired_weekly_hours": av.hours_text(profile.desired_weekly_hours), "available_from": profile.available_from}
+
+
+def availability_data(profile: StudentProfile) -> dict:
+    return {"slots": [slot_data(s) for s in profile.availability.all()],
+            "exceptions": [exception_data(e) for e in profile.exceptions.all()],
+            "weekly_hours": av.hours_text(av.weekly_hours(profile))}
+
+
+def hours_page(profile: StudentProfile) -> dict:
+    records, weeks = av.hours_history(profile)
+    return {"records": [hours_data(r) for r in records], "weeks": weeks}
+
+
+def _run(fn, *args, ok_status=status.HTTP_200_OK, **kwargs):
+    """Call a service; turn its refusals into answers. Returns (result, None) or (None, Response)."""
+    try:
+        return fn(*args, **kwargs), None
+    except PermissionError as exc:
+        return None, _forbidden(str(exc))
+    except DjangoValidationError as exc:
+        return None, _error(exc)
+
+
+class Regions(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        if not services.module_on():
+            return _closed()
+        from apps.rbac import policy
+
+        if services.profile_of(request.user) is None and not policy.require(request.user, "farmconnect.view", request=request._request).allowed:
+            return _forbidden("You do not have access to FarmConnect.")
+        return Response([{"id": r.id, "name": r.name} for r in Region.objects.filter(active=True)])
+
+
+# Reading is open to the student's own account (a closed account cannot log in); changing needs a verified
+# account, checked in the services (403 "Your account must be verified first.").
+class MyPreferences(_Student):
+    def get(self, request):
+        return self.gate() or Response(preferences_data(StudentProfile.objects.select_related("preferred_region").get(pk=self.profile.pk)))
+
+    def patch(self, request):
+        if (stop := self.gate()):
+            return stop
+        _, stop = _run(av.update_preferences, self.profile, request.data, actor=request.user)
+        return stop or self.get(request)
+
+
+class MyAvailability(_Student):
+    def get(self, request):
+        return self.gate() or Response(availability_data(self.profile))
+
+    def post(self, request):
+        if (stop := self.gate()):
+            return stop
+        slot, stop = _run(av.add_slot, self.profile, request.data, actor=request.user)
+        return stop or Response(slot_data(slot), status=status.HTTP_201_CREATED)
+
+
+class MySlot(_Student):
+    def patch(self, request, pk):
+        if (stop := self.gate()):
+            return stop
+        slot = get_object_or_404(Availability, pk=pk, student=self.profile)
+        slot, stop = _run(av.change_slot, slot, request.data, actor=request.user)
+        return stop or Response(slot_data(slot))
+
+    def delete(self, request, pk):
+        if (stop := self.gate()):
+            return stop
+        slot = get_object_or_404(Availability, pk=pk, student=self.profile)
+        _, stop = _run(av.delete_slot, slot, actor=request.user)
+        return stop or Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class MyExceptions(_Student):
+    def post(self, request):
+        if (stop := self.gate()):
+            return stop
+        item, stop = _run(av.add_exception, self.profile, request.data, actor=request.user)
+        return stop or Response(exception_data(item), status=status.HTTP_201_CREATED)
+
+
+class MyException(_Student):
+    def patch(self, request, pk):
+        if (stop := self.gate()):
+            return stop
+        item = get_object_or_404(AvailabilityException, pk=pk, student=self.profile)
+        item, stop = _run(av.change_exception, item, request.data, actor=request.user)
+        return stop or Response(exception_data(item))
+
+    def delete(self, request, pk):
+        if (stop := self.gate()):
+            return stop
+        item = get_object_or_404(AvailabilityException, pk=pk, student=self.profile)
+        _, stop = _run(av.delete_exception, item, actor=request.user)
+        return stop or Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class MyHours(_Student):
+    def get(self, request):
+        return self.gate() or Response(hours_page(self.profile))
+
+
+class FlagHours(_Student):
+    def post(self, request, pk):
+        if (stop := self.gate()):
+            return stop
+        record = get_object_or_404(WorkHoursRecord, pk=pk, student=self.profile)
+        record, stop = _run(av.flag_hours, record, request.data.get("note"), actor=request.user)
+        return stop or Response(hours_data(record))
+
+
+class StudentAvailability(_Staff):
+    def get(self, request, pk):
+        profile = get_object_or_404(StudentProfile.objects.select_related("preferred_region"), pk=pk)
+        return Response({"preferences": preferences_data(profile), **availability_data(profile)})
+
+
+class StudentHours(_Staff):
+    permission_actions = {"POST": "edit"}
+
+    def get(self, request, pk):
+        return Response(hours_page(get_object_or_404(StudentProfile, pk=pk)))
+
+    def post(self, request, pk):
+        profile = get_object_or_404(StudentProfile, pk=pk)
+        record, stop = _run(av.add_hours, profile, request.data, actor=request.user)
+        return stop or Response(hours_data(record), status=status.HTTP_201_CREATED)
+
+
+class HoursRecord(_Staff):
+    permission_actions = {"PATCH": "edit", "DELETE": "edit"}
+
+    def patch(self, request, pk):
+        record = get_object_or_404(WorkHoursRecord, pk=pk)
+        record, stop = _run(av.change_hours, record, request.data, actor=request.user)
+        return stop or Response(hours_data(record))
+
+    def delete(self, request, pk):
+        av.delete_hours(get_object_or_404(WorkHoursRecord, pk=pk), actor=request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)

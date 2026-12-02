@@ -60,7 +60,13 @@ SELF_ROUTES = {r for r in [
     "api/auth/mfa/backup-codes/", "api/rbac/me/permissions/",
     # FarmConnect: a student's own account; refused (403) without a student account (test_farmconnect_accounts.py)
     "api/farmconnect/me/", "api/farmconnect/me/resend-verification/", "api/farmconnect/me/documents/",
-    "api/farmconnect/me/documents/<uuid:pk>/", "api/farmconnect/me/documents/<uuid:pk>/file/", "api/farmconnect/me/close/", "account/mfa/setup/", "account/mfa/verify/", "account/mfa/",
+    "api/farmconnect/me/documents/<uuid:pk>/", "api/farmconnect/me/documents/<uuid:pk>/file/", "api/farmconnect/me/close/",
+    # Task F.2: own availability, preferences and hours; also refused (403) without a student account (test_farmconnect_availability.py)
+    "api/farmconnect/me/preferences/", "api/farmconnect/me/availability/", "api/farmconnect/me/availability/<uuid:pk>/",
+    "api/farmconnect/me/availability-exceptions/", "api/farmconnect/me/availability-exceptions/<uuid:pk>/", "api/farmconnect/me/hours/",
+    "api/farmconnect/me/hours/<uuid:pk>/flag/",
+    # The region names (a list of place names): a student or FarmConnect staff only, 403 for anyone else (test_farmconnect_availability.py)
+    "api/farmconnect/regions/", "account/mfa/setup/", "account/mfa/verify/", "account/mfa/",
     # The user guide: every signed-in person may read it (no business data; login still needed, see test_guide.py).
     "guide/", "guide/search/", "guide/images/<str:name>", "guide/<slug:slug>/",
 ]}
