@@ -65,7 +65,9 @@ SET_NULL_IN_BUSINESS.lazy_sub_objs = True
 def PROTECT_IN_BUSINESS(collector, field, sub_objs, using):
     """Like PROTECT for links from business-only tables to users, skipped on the platform schema (see above)."""
     if not on_platform_site():
-        models.PROTECT(collector, field, sub_objs, using)
+        rows = list(sub_objs)  # lazy: Django calls this even when nothing is linked
+        if rows:
+            models.PROTECT(collector, field, rows, using)
 
 
 PROTECT_IN_BUSINESS.lazy_sub_objs = True
