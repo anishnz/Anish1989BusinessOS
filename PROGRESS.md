@@ -300,6 +300,19 @@ Tasks agreed 23 October 2026 (decisions D-168 to D-171: one shared Events module
 - [ ] 3.5 Invoices and deposits: a deposit invoice when the quote is accepted, a final invoice, bank details and a reference code, payments recorded by staff, what is still owed, payment reminders
 - [ ] 3.6 Event calendar, supplier and task checklist, reminders before the event, and feedback after it
 
+## FarmConnect: Nepal Student FarmConnect NZ
+
+Requirements: [FarmConnect handover](docs/reference/08-farmconnect-handover.md). Decisions D-181 to D-184 (2 December 2026): a module inside Business OS, the current stack, task 3.2 first, accounts and verification first. Phase 1 has no payments, no employer logins, no mobile app and no AI matching.
+
+- [ ] F.1 Accounts and verification: student sign-up, email check, profile with generated IDs, private document upload, verification queue with reasons, account and document statuses, expiry reminders
+- [ ] F.2 Weekly availability, exceptions, and desired, scheduled and actual hours kept separate
+- [ ] F.3 Regions and routes, farms, job listings, job search and applications
+- [ ] F.4 Driver role, licence and vehicle details, driver verification
+- [ ] F.5 Trips, seat bookings (no overbooking), cancellations and payment records (records only, no money handled)
+- [ ] F.6 Ratings, reports and moderation
+- [ ] F.7 Announcements, WhatsApp/Telegram group links with consent, notifications
+- [ ] F.8 Admin dashboard, reports and CSV export
+
 ## Step 4: Learning and jobs flow
 
 Not started.

@@ -75,5 +75,6 @@ The original specifications that shaped this project are kept in [`docs/referenc
 5. [Business blueprint v1.0](docs/reference/05-business-blueprint-v1.0.md): the MVP, pilot and 12-week plan
 6. [Referral and rewards engine](docs/reference/06-referral-rewards-engine.md)
 7. [Businesses that can use the system](docs/reference/07-businesses-that-can-use-the-system.md)
+8. [Nepal Student FarmConnect NZ handover](docs/reference/08-farmconnect-handover.md): student carpools and farm jobs (planned as tasks F.1 to F.8)
 
 When documents disagree, **Master specification v2.0** and the **Decisions** document take priority.
