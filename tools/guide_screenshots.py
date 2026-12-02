@@ -18,6 +18,8 @@ Use a test business with made-up data (never real customers), for example:
     set GUIDE_TOTP_SECRET=<hex>       (the test user's authenticator secret, optional)
     python tools/guide_screenshots.py [only-this-name ...]
 
+GUIDE_APP_LOGIN=1 logs in on the staff app's own page (for logins without staff access).
+
 GUIDE_PLATFORM_BASE / _EMAIL / _PASSWORD / _TOTP_SECRET do the same for
 shots with "site": "platform".
 """
@@ -60,6 +62,14 @@ def settings_for(site: str) -> dict:
 
 
 def sign_in(page, s: dict) -> None:
+    if os.environ.get("GUIDE_APP_LOGIN"):
+        # People without staff access (for example FarmConnect students) log in on the staff app's page.
+        page.goto(s["base"] + "/app/login")
+        page.fill("#email", s["email"])
+        page.fill("#password", s["password"])
+        page.click("button[type=submit]")
+        page.wait_for_url(lambda url: "/login" not in url, timeout=15000)
+        return
     page.goto(s["base"] + "/admin/login/?next=/admin/")
     page.fill("#id_username", s["email"])
     page.fill("#id_password", s["password"])

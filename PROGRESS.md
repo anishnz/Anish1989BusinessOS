@@ -12,7 +12,7 @@ Open a new chat in the ERP CRM project and type:
 
 ## Current stage
 
-**Step 1 (shared core) is complete** (tasks 1.1 to 1.17, 22 October 2026). Still open for the Step 1 "done" check: a real WhatsApp test message through Meta (guide 7.8). Now: **Step 2, ordering flow**. Tasks 2.1 (pickup and delivery), 2.2 (stock), 2.3 (WhatsApp messages about orders) 2.4 (AI order taking on WhatsApp), 2.5 (quick reorder and hand-over), 2.6 (live order board), 2.7 (daily owner summary and star feedback), 2.8 (own domains with DNS check and HTTPS) and 2.9 (website and editor), and the extra task 1.18 (test data, Log in as, safer deleting) are done. Still open for the Step 2 "done" check: real pilot orders through WhatsApp for one week. Now: **Step 3, enquiry, quote and booking flow** (tasks 3.1 to 3.6 agreed 23 October 2026). Tasks 3.1 and 3.2 are done. Next: FarmConnect task F.1 (accounts and verification); Step 3 tasks 3.3 to 3.6 wait (D-182). See [docs/10-delivery-plan.md](docs/10-delivery-plan.md) and [docs/13-developer-setup.md](docs/13-developer-setup.md).
+**Step 1 (shared core) is complete** (tasks 1.1 to 1.17, 22 October 2026). Still open for the Step 1 "done" check: a real WhatsApp test message through Meta (guide 7.8). Now: **Step 2, ordering flow**. Tasks 2.1 (pickup and delivery), 2.2 (stock), 2.3 (WhatsApp messages about orders) 2.4 (AI order taking on WhatsApp), 2.5 (quick reorder and hand-over), 2.6 (live order board), 2.7 (daily owner summary and star feedback), 2.8 (own domains with DNS check and HTTPS) and 2.9 (website and editor), and the extra task 1.18 (test data, Log in as, safer deleting) are done. Still open for the Step 2 "done" check: real pilot orders through WhatsApp for one week. Now: **Step 3, enquiry, quote and booking flow** (tasks 3.1 to 3.6 agreed 23 October 2026). Tasks 3.1 and 3.2 are done. FarmConnect F.1 is done. Next: F.2 (availability and hours); Step 3 tasks 3.3 to 3.6 wait (D-182). See [docs/10-delivery-plan.md](docs/10-delivery-plan.md) and [docs/13-developer-setup.md](docs/13-developer-setup.md).
 
 ## Documentation
 
@@ -310,7 +310,13 @@ Tasks agreed 23 October 2026 (decisions D-168 to D-171: one shared Events module
 
 Requirements: [FarmConnect handover](docs/reference/08-farmconnect-handover.md). Decisions D-181 to D-184 (2 December 2026): a module inside Business OS, the current stack, task 3.2 first, accounts and verification first. Phase 1 has no payments, no employer logins, no mobile app and no AI matching.
 
-- [ ] F.1 Accounts and verification: student sign-up, email check, profile with generated IDs, private document upload, verification queue with reasons, account and document statuses, expiry reminders
+- [x] F.1 Accounts and verification: student sign-up, email check, profile with generated IDs, private document upload, verification queue with reasons, account and document statuses, expiry reminders (done 2 Dec 2026)
+  - Decisions D-185 to D-189: student ID only (nationality ticked at sign-up); documents kept until the account is closed, encrypted file by file; email + NZ mobile required; random username and FC code after the email check; students are ordinary logins with their own pages
+  - New app `apps.farmconnect`, module farmconnect, role Verification Officer, industry Student community, Docker volume media_data for uploaded files
+  - Staff app: sign-up (/app/join), email check, **My account** for students; **Students** queue and check page for staff; daily expiry job and reminder 30 days before
+  - Test data: a seventh test business, Nepal Student FarmConnect NZ (test), with 3 colleges and 9 made-up students in every step (grey test pictures, no emails)
+  - User guide: new chapter 25 (3 pictures); chapter 16 updated
+  - 1244 tests pass in the full suite, with 69 FarmConnect tests; 27 staff app tests (4 new); 62 of 66 deliberate breaks caught (10 after stronger tests); 4 checks that could never fire were removed; all 10 breaks of the staff app helpers caught; also fixed: deleting a business user failed after the new student link
 - [ ] F.2 Weekly availability, exceptions, and desired, scheduled and actual hours kept separate
 - [ ] F.3 Regions and routes, farms, job listings, job search and applications
 - [ ] F.4 Driver role, licence and vehicle details, driver verification

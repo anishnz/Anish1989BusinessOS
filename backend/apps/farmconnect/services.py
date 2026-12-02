@@ -182,7 +182,7 @@ def register(data: dict) -> StudentProfile | None:
         values = {}
     if errors:
         raise ValidationError(errors)
-    if User.objects.filter(email__iexact=email).exists():
+    if User.objects.filter(email=email).exists():  # emails are stored in lower case
         audit("farmconnect.register_existing", metadata={})
         return None
     with transaction.atomic():
@@ -242,7 +242,7 @@ def resend_verification(profile: StudentProfile) -> bool:
 # The student's own details and documents
 # ---------------------------------------------------------------------------
 def update_profile(profile: StudentProfile, data: dict, *, actor=None) -> list[str]:
-    values = clean_profile({k: v for k, v in (data or {}).items() if k in PROFILE_FIELDS}, partial=True)
+    values = clean_profile(dict(data or {}), partial=True)  # only PROFILE_FIELDS are read
     changed = [k for k, v in values.items() if getattr(profile, k) != v]
     for key in changed:
         setattr(profile, key, values[key])

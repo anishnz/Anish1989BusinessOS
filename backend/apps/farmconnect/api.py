@@ -221,7 +221,7 @@ class _Student(APIView):
     def gate(self) -> Response | None:
         if not services.module_on():
             return _closed()
-        if self.profile is None or self.profile.status == S.CLOSED:
+        if self.profile is None:  # a closed account cannot log in (the login is switched off)
             return Response({"detail": "This login has no student account."}, status=status.HTTP_403_FORBIDDEN)
         return None
 

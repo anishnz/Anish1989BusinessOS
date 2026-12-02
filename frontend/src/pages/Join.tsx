@@ -105,12 +105,12 @@ export default function Join() {
               <input id="j-website" tabIndex={-1} autoComplete="off" value={form.website} onChange={set("website")} />
             </div>
             <p className="small muted">Your phone numbers and email are never public. Only a random username (like student-7k3qa) and the verified badge are shown to others.</p>
-            <label className="row" style={{ alignItems: "flex-start", fontWeight: 500 }}>
+            <label style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: 10, alignItems: "start", fontWeight: 500 }}>
               <input type="checkbox" checked={nepali} onChange={(e) => setNepali(e.target.checked)} style={{ marginTop: 4 }} />
               I am a Nepali student studying in New Zealand.
             </label>
             {errors.declared_nepali_student && <p className="error small">{errors.declared_nepali_student}</p>}
-            <label className="row" style={{ alignItems: "flex-start", fontWeight: 500 }}>
+            <label style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: 10, alignItems: "start", fontWeight: 500 }}>
               <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} style={{ marginTop: 4 }} />
               I accept the community rules and the privacy notice. I understand the platform does not promise jobs, hours, income or visa outcomes, and I will check my own visa conditions.
             </label>

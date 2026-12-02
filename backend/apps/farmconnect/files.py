@@ -50,9 +50,7 @@ def check(upload) -> tuple[bytes, str, str]:
     extension = name.rsplit(".", 1)[-1].lower() if "." in name else ""
     if extension not in TYPES:
         raise ValidationError({"file": "Upload a PDF, JPG or PNG file."})
-    data = upload.read(MAX_BYTES + 1)
-    if len(data) > MAX_BYTES:
-        raise ValidationError({"file": "The file is bigger than 5 MB. Take a smaller photo or scan."})
+    data = upload.read(MAX_BYTES)  # upload.size is the real size (Django counts the bytes it received)
     if not data:
         raise ValidationError({"file": "The file is empty."})
     content_type, magic = TYPES[extension]

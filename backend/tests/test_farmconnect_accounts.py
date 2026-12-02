@@ -147,7 +147,7 @@ class TestSignUp:
         ({"first_name": " "}, "first_name"),
         ({"last_name": "x" * 61}, "last_name"),
         ({"nz_mobile": ""}, "nz_mobile"),
-        ({"nz_mobile": "09 123 4567"}, "nz_mobile"),
+        ({"nz_mobile": "09 379 1000"}, "nz_mobile"),  # a real-format Auckland landline, not a mobile
         ({"nz_mobile": "+977 984 1234567"}, "nz_mobile"),
         ({"whatsapp": "123"}, "whatsapp"),
         ({"telegram": "bad name!"}, "telegram"),
@@ -161,6 +161,12 @@ class TestSignUp:
         with schema_context("tenant_b"):
             assert not StudentProfile.objects.exists()
             assert not get_user_model().objects.filter(email="sita@example.com").exists()
+
+    def test_a_college_that_was_switched_off_cannot_be_chosen(self, web):
+        with schema_context("tenant_b"):
+            College.objects.update(is_active=False)
+        response = post(web, "/api/farmconnect/sign-up/", sign_up_data())
+        assert response.status_code == 400 and "college" in response.json()["fields"]
 
     def test_optional_details_can_be_left_out(self, web):
         response = post(web, "/api/farmconnect/sign-up/", sign_up_data(whatsapp="", telegram="", college="", course="", study_ends=""))
@@ -266,6 +272,25 @@ class TestStudent:
         with schema_context("tenant_b"):
             assert not StudentDocument.objects.exists()
 
+    def test_file_names_are_cleaned(self):
+        assert files.clean_name("../../etc/My ID <card>.png") == "My ID _card_.png"
+        assert files.clean_name("C:\\Users\\me\\id.pdf") == "id.pdf"
+        assert files.clean_name("...") == "document"
+
+    def test_a_deleted_file_is_never_read(self, fc):
+        doc = upload(new_student())
+        with schema_context("tenant_b"):
+            doc.file_deleted_at = timezone.now()
+            with pytest.raises(FileNotFoundError):
+                files.read(doc)
+
+    def test_only_a_document_being_checked_can_be_taken_back(self, fc, checker):
+        doc = upload(new_student())
+        with schema_context("tenant_b"):
+            services.decide(doc, True, expires_on=TODAY() + timedelta(days=30), actor=checker)
+            with pytest.raises(Exception, match="still being checked"):
+                services.delete_document(StudentDocument.objects.get(pk=doc.pk))
+
     def test_pdf_and_jpg_are_fine(self, fc):
         assert upload(new_student("a@example.com"), PDF, "id.PDF").content_type == "application/pdf"
         assert upload(new_student("b@example.com"), JPG, "id.jpeg").content_type == "image/jpeg"
@@ -282,6 +307,11 @@ class TestStudent:
             assert me.post("/api/farmconnect/me/resend-verification/").status_code == 200
         assert me.post("/api/farmconnect/me/resend-verification/").status_code == 429
         assert emails.count(("tenant_b", "verify")) == 4  # sign-up + 3
+        with schema_context("tenant_b"):
+            profile = StudentProfile.objects.get()
+            services.verify_email(services.verify_token(profile))
+            profile.refresh_from_db()
+            assert services.resend_verification(profile) is False
 
     def test_nobody_reaches_another_students_file(self, fc, client_for):
         doc = upload(new_student())
@@ -415,7 +445,9 @@ class TestVerification:
         officer = api_client(client_for, fc, "checker@b.test")
         assert officer.post(f"/api/farmconnect/students/{doc.student_id}/account/", {"action": "suspend", "reason": "x"},
                             content_type="application/json").status_code == 403  # suspending needs FarmConnect – Edit
-        assert officer.post(f"/api/farmconnect/documents/{doc.pk}/decision/", {"approve": "yes"}, content_type="application/json").status_code == 400
+        future = (TODAY() + timedelta(days=30)).isoformat()
+        wrong = officer.post(f"/api/farmconnect/documents/{doc.pk}/decision/", {"approve": "yes", "expires_on": future}, content_type="application/json")
+        assert wrong.status_code == 400 and "true or false" in wrong.json()["detail"]
 
     def test_other_businesses_cannot_see_students(self, fc, tenant_a, client_for):
         doc = upload(new_student())
@@ -532,6 +564,15 @@ class TestEmails:
             profile.refresh_from_db()
             assert services.send_email(profile, "approved") is False
 
+    def test_a_closed_account_gets_no_email(self, fc):
+        profile = new_student()
+        with schema_context("tenant_b"):
+            services.close_account(profile)
+            profile.refresh_from_db()
+            mail.outbox.clear()
+            assert services.send_email(profile, "approved") is False
+        assert mail.outbox == []
+
     def test_the_job_finds_the_student(self, fc, monkeypatch):
         profile = new_student()
         sent = []
@@ -543,12 +584,15 @@ class TestEmails:
 
 @pytest.mark.django_db
 def test_a_file_copied_to_another_document_cannot_be_opened(fc):
+    """Even with its keys copied too: the encryption is tied to the document id."""
     first, second = upload(new_student("a@example.com")), upload(new_student("b@example.com"))
     with schema_context("tenant_b"):
         Path(files.path_for(second)).write_bytes(Path(files.path_for(first)).read_bytes())
-        second.refresh_from_db()
-        with pytest.raises(Exception):
+        for key in ("key_id", "wrapped_key", "key_nonce", "nonce"):
+            setattr(second, key, getattr(first, key))
+        with pytest.raises(Exception, match="could not be opened"):
             files.read(second)
+        assert files.read(first) == PNG
 
 
 @pytest.mark.django_db
