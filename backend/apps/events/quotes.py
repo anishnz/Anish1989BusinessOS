@@ -151,7 +151,7 @@ def totals(lines: list[dict], kind: str, value: Decimal) -> dict:
         discount = money(value)
     else:
         discount = Decimal("0.00")
-    discount = min(discount, subtotal)
+    # save_draft() refuses an amount over the subtotal and a percentage over 100, so the discount never exceeds it
     total = subtotal - discount
     return {"subtotal": subtotal, "discount_amount": discount, "total": total, "gst": gst_in(total)}
 

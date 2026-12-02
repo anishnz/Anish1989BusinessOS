@@ -12,7 +12,7 @@ Open a new chat in the ERP CRM project and type:
 
 ## Current stage
 
-**Step 1 (shared core) is complete** (tasks 1.1 to 1.17, 22 October 2026). Still open for the Step 1 "done" check: a real WhatsApp test message through Meta (guide 7.8). Now: **Step 2, ordering flow**. Tasks 2.1 (pickup and delivery), 2.2 (stock), 2.3 (WhatsApp messages about orders) 2.4 (AI order taking on WhatsApp), 2.5 (quick reorder and hand-over), 2.6 (live order board), 2.7 (daily owner summary and star feedback), 2.8 (own domains with DNS check and HTTPS) and 2.9 (website and editor), and the extra task 1.18 (test data, Log in as, safer deleting) are done. Still open for the Step 2 "done" check: real pilot orders through WhatsApp for one week. Now: **Step 3, enquiry, quote and booking flow** (tasks 3.1 to 3.6 agreed 23 October 2026). Task 3.1 (enquiries) is done. Next task: 3.2 (packages and the quote builder). See [docs/10-delivery-plan.md](docs/10-delivery-plan.md) and [docs/13-developer-setup.md](docs/13-developer-setup.md).
+**Step 1 (shared core) is complete** (tasks 1.1 to 1.17, 22 October 2026). Still open for the Step 1 "done" check: a real WhatsApp test message through Meta (guide 7.8). Now: **Step 2, ordering flow**. Tasks 2.1 (pickup and delivery), 2.2 (stock), 2.3 (WhatsApp messages about orders) 2.4 (AI order taking on WhatsApp), 2.5 (quick reorder and hand-over), 2.6 (live order board), 2.7 (daily owner summary and star feedback), 2.8 (own domains with DNS check and HTTPS) and 2.9 (website and editor), and the extra task 1.18 (test data, Log in as, safer deleting) are done. Still open for the Step 2 "done" check: real pilot orders through WhatsApp for one week. Now: **Step 3, enquiry, quote and booking flow** (tasks 3.1 to 3.6 agreed 23 October 2026). Tasks 3.1 and 3.2 are done. Next: FarmConnect task F.1 (accounts and verification); Step 3 tasks 3.3 to 3.6 wait (D-182). See [docs/10-delivery-plan.md](docs/10-delivery-plan.md) and [docs/13-developer-setup.md](docs/13-developer-setup.md).
 
 ## Documentation
 
@@ -294,7 +294,13 @@ Tasks agreed 23 October 2026 (decisions D-168 to D-171: one shared Events module
   - Test data: six made-up enquiries per test business, one per status; no email is sent
   - User guide: new chapter 23 (with 3 pictures); chapters 4, 9, 18 and 22 updated (new website picture)
   - 1117 tests pass (78 new for enquiries, 1 more in the test data tests) and 18 staff app tests (4 new); 80 of 82 deliberate breaks in task 3.1 are caught by tests (3 tests were made stronger); the other 2 were checks that could never fire (removed); all 8 breaks of the staff app helpers are caught
-- [ ] 3.2 Packages and the quote builder: per-guest packages and extras, quote lines with GST, quote versions
+- [x] 3.2 Packages and the quote builder: per-guest packages and extras, quote lines with GST, quote versions (done 2 Dec 2026)
+  - Decisions D-177 to D-180: own package list; a new version for every change after sending; one discount on the whole quote; valid for 14 days by default
+  - Packages (price per guest, minimum guests, what is included), quote settings, quotes with versions, revision check, Mark as sent, Change (new version), Cancel, Delete draft; new permission Catering and events – Configure
+  - Staff app: **Packages** page, quote editor with live totals, **Quotes** card on the enquiry page
+  - Test data: three "(test)" packages, a sent quote with a draft version 2, and a sent quote with a discount
+  - User guide: new chapter 24 (2 pictures); chapters 9 and 23 updated
+  - 1171 tests pass in the full suite, plus 3 new quote tests added after the break checks (59 quote tests in all) and 24 staff app tests (5 new); 63 of 64 deliberate breaks are caught by tests (4 tests were made stronger; 1 check that could never matter was removed); all 10 breaks of the staff app quote helpers are caught
 - [ ] 3.3 The customer's quote page and PDF: a private link sent on WhatsApp or by email, Accept button, expiry date
 - [ ] 3.4 AI quote drafts from the enquiry (a person checks and approves before anything is sent)
 - [ ] 3.5 Invoices and deposits: a deposit invoice when the quote is accepted, a final invoice, bank details and a reference code, payments recorded by staff, what is still owed, payment reminders

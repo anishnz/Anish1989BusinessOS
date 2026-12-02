@@ -135,6 +135,12 @@ class TestDrafts:
         assert (quote.subtotal, quote.discount_amount, quote.total, quote.gst) == (Decimal("2112.50"), 0, Decimal("2112.50"), Decimal("275.54"))
         assert quote.revision == 2
 
+    def test_each_line_is_rounded_to_the_cent(self, draft):
+        quote = save(draft, lines=[extra_line("Napkins", "2.5", "each", "0.33"), extra_line("Cups", "2.5", "each", "0.33")])
+        with schema_context("tenant_b"):
+            assert [l.line_total for l in quote.lines.all()] == [Decimal("0.83"), Decimal("0.83")]
+        assert quote.subtotal == Decimal("1.66")
+
     def test_staff_can_change_the_copied_name_and_price(self, draft, gold):
         quote = save(draft, lines=[package_line(gold, name="Gold menu (special)", unit_price="40", description="Our best")])
         with schema_context("tenant_b"):
@@ -405,12 +411,22 @@ class TestAPI:
         assert viewer.post("/api/events/packages/", {"name": "x", "price_per_guest": "1"}, content_type="application/json").status_code == 403
         # editor: view, create, edit (no delete, no configure)
         assert editor.post(f"/api/events/enquiries/{one.pk}/quotes/").status_code == 201
+        assert editor.post("/api/events/packages/", {"name": "x", "price_per_guest": "1"}, content_type="application/json").status_code == 403
         assert editor.delete(f"/api/events/quotes/{draft.pk}/").status_code == 403
         assert editor.patch(f"/api/events/packages/{gold.pk}/", {"price_per_guest": "1"}, content_type="application/json").status_code == 403
         assert editor.delete(f"/api/events/packages/{gold.pk}/").status_code == 403
         assert editor.put("/api/events/quote-settings/", {"valid_days": 3}, content_type="application/json").status_code == 403
         with schema_context("tenant_b"):
             assert Package.objects.get(pk=gold.pk).price_per_guest == Decimal("45.00")
+
+    def test_delete_permission_alone_cannot_delete_packages(self, client_for, tenant_b, gold):
+        deleter = staff(client_for, tenant_b, "deleter@b.test", ["events.view", "events.delete"])
+        assert deleter.delete(f"/api/events/packages/{gold.pk}/").status_code == 403
+
+    def test_a_draft_past_its_date_is_not_shown_as_expired(self, boss, draft):
+        with schema_context("tenant_b"):
+            Quote.objects.filter(pk=draft.pk).update(valid_until=TODAY() - timedelta(days=1))
+        assert boss.get(f"/api/events/quotes/{draft.pk}/").json()["expired"] is False
 
     def test_other_businesses_and_modules(self, client_for, tenant_a, draft):
         from tests.conftest import make_user
