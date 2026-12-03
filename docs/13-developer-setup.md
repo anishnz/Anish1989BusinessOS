@@ -648,6 +648,14 @@ Industries: `butchery`, `restaurant`, `fast_food`, `catering`, `events`, `retail
 - Staff app: `pages/Website.tsx` (menu item **Website**, websites.view), `website.ts` (sections, counter, debounce). The draft saves 0.8 s after typing stops; the preview frame reloads after each save.
 - Static file `website/site.css` (run `collectstatic` before tests in CI settings). Migration `website.0001_initial`. Tests: `tests/test_website.py`, `frontend/src/test/website.test.ts`.
 
+### FarmConnect front page
+
+- `views._render()` serves `website/farmconnect.html` when `page.farmconnect_on()` (FarmConnect module active), else `site.html`. The landing page uses `CSP_FARMCONNECT`: the site CSP with `script-src 'self'` (only `website/farmconnect.js`, the slider) and `media-src 'self'`. No inline script, no outside fonts, scripts or images.
+- `page.farmconnect_page(data)`: slides, steps, features and live counts (`StudentProfile` approved, open jobs, upcoming rides, seats this month), counts only, cached 10 minutes per schema, zero hidden. `page.DEVELOPER` holds the developer credit (one place to change).
+- `content.py`: FarmConnect default texts used when a published text is empty; drafts never show.
+- Templates `_fc_scene.html` (4 drawn SVG scenes), `_fc_icon.html`; static `farmconnect.css`, `farmconnect.js`, `farmconnect/` (walkthrough video, poster, `captions.vtt`). Run `collectstatic` after changes.
+- Tests: `tests/test_website_farmconnect.py`.
+
 ## Enquiries (task 3.1)
 
 - New tenant app `apps.events` (module `events`, "Catering and events"): `EnquirySettings` (pk=1: form on/off, texts, staff email), `Enquiry` (source, status, contact details as given, customer, conversation, event details) and `EnquiryActivity` (created, status, changed, note). Migration `events.0001_initial`.

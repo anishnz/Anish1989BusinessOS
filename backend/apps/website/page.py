@@ -139,3 +139,107 @@ def enquiry_form_on() -> bool:
 
 def live_page(url: str = "") -> dict:
     return build(content.live_content(), url=url)
+
+
+# ---------------------------------------------------------------------------
+# FarmConnect landing page: businesses with the FarmConnect module get a landing page with a slider,
+# live numbers, the walkthrough video and the developer note instead of the shop page.
+# ---------------------------------------------------------------------------
+# Change this when the CV arrives (one place on purpose).
+DEVELOPER = {
+    "name": "Anish Shrestha",
+    "initials": "AS",
+    "title": "Founder, ARICA Solution Ltd, Auckland",
+    "summary": "Built Anish1989 Business OS: one system for many small businesses.",
+}
+STATS_SECONDS = 600  # live numbers are cached for 10 minutes
+
+SLIDES = (
+    {"art": "orchard", "heading": "", "text": "", "tone": "green"},  # the first slide uses the owner's main heading and welcome text
+    {"art": "car", "heading": "Share the ride to work", "tone": "blue",
+     "text": "Students with a checked licence and car offer seats from Auckland and Tauranga. Ask for 1 to 3 seats; the driver accepts."},
+    {"art": "students", "heading": "Verified students only", "tone": "sun",
+     "text": "Every student checks their email and uploads a student ID. A FarmConnect team member checks it before jobs and rides open up."},
+    {"art": "phone", "heading": "Free for students", "tone": "green",
+     "text": "No fees for joining, applying or asking for a seat. FarmConnect never handles money; drivers and passengers agree any share."},
+)
+STEPS = (
+    ("Join and check your email", "Sign up with your email and NZ mobile, then click the link we email you."),
+    ("Upload your student ID", "Upload a photo of your student ID. The team checks it, usually within a few days."),
+    ("Find jobs and set your times", "Set the times you are free each week, search farm jobs around Tauranga and apply in one tap."),
+    ("Share rides with checked drivers", "Find a ride with a checked student driver, or become a driver and offer your spare seats."),
+)
+FEATURES = (
+    ("jobs", "Farm jobs", "Picking, packing, pruning and more around Tauranga, Te Puke and Katikati, with dates, places and pay as the farm told us."),
+    ("calendar", "Your times and hours", "Weekly availability, exam weeks and holidays, and the hours you worked, kept in one place."),
+    ("shield", "Checked drivers", "A full NZ licence, a licence photo and car details checked by the team, with reminders before rego or WoF runs out."),
+    ("car", "Shared rides", "Rides with seats left and the share per seat. A ride can never take more people than it has seats."),
+    ("chart", "Your dashboard", "See your hours, applications and rides; drivers also see trips, seats filled and shares marked paid."),
+    ("lock", "Privacy first", "Student IDs and licence numbers are encrypted. Phone numbers are shared only after a seat is accepted."),
+)
+
+
+VIDEO_STEPS = (
+    ("Join", "Sign up with your email and NZ mobile. Your phone and email are never public."),
+    ("Get verified", "Upload your student ID. A team member checks it, and you get the Verified badge."),
+    ("Set your times", "Add the hours you can work each week, plus exam weeks and holidays."),
+    ("Find farm jobs", "Search jobs around Tauranga by region, type of work and dates."),
+    ("Apply", "Read the details and apply with a short note. Pay is shown as the farm told us, never as a promise."),
+    ("Become a driver", "Full NZ licence, a licence photo and car details. The team checks the driver and every car."),
+    ("Find a ride", "Rides to farm work from Auckland and Tauranga, with seats left and the share per seat."),
+    ("Ask for seats", "Ask for 1 to 3 seats for you and your friends, with a short note to the driver."),
+    ("The driver decides", "The driver accepts or declines each request. A ride can never be overbooked."),
+    ("Travel and record", "Once accepted, you both see each other's phone. Mark the share as paid; FarmConnect never handles money."),
+    ("The team sees everything", "The team sees all rides, cancels one when needed, and checks students, drivers and cars."),
+)
+
+
+def farmconnect_on() -> bool:
+    from apps.rbac.policy import module_enabled
+
+    return module_enabled("farmconnect")
+
+
+def farmconnect_stats() -> list[dict]:
+    """Counts only (no names), cached; a number that is 0 is left out."""
+    from datetime import datetime
+
+    from django.core.cache import cache
+    from django.db import connection
+    from django.db.models import Sum
+
+    key = f"website:fc-stats:{connection.schema_name}"
+    rows = cache.get(key)
+    if rows is None:
+        from apps.farmconnect import jobs
+        from apps.farmconnect.models import StudentProfile, Trip
+
+        now = timezone.now()
+        today = timezone.localdate()
+        start = timezone.make_aware(datetime(today.year, today.month, 1))
+        end = timezone.make_aware(datetime(today.year + (today.month == 12), today.month % 12 + 1, 1))
+        seats = (Trip.objects.filter(status__in=(Trip.Status.PUBLISHED, Trip.Status.COMPLETED), departs_at__gte=start, departs_at__lt=end)
+                 .aggregate(total=Sum("seats_offered"))["total"] or 0)
+        rows = [
+            {"value": StudentProfile.objects.filter(status=StudentProfile.Status.APPROVED).count(), "label": "verified students"},
+            {"value": jobs.open_jobs().count(), "label": "farm jobs open now"},
+            {"value": Trip.objects.filter(status=Trip.Status.PUBLISHED, departs_at__gt=now).count(), "label": "upcoming rides"},
+            {"value": int(seats), "label": "seats offered this month"},
+        ]
+        cache.set(key, rows, STATS_SECONDS)
+    return [r for r in rows if r["value"]]
+
+
+def farmconnect_page(data: dict) -> dict:
+    """Extra context for the FarmConnect landing page."""
+    from apps.health.services import current_tenant
+
+    t = data["t"]
+    slides = [dict(s) for s in SLIDES]
+    slides[0]["heading"] = t.get("hero_heading") or "Find farm work. Share the ride."
+    slides[0]["text"] = " ".join(data["hero"]) or "Farm jobs and shared rides for Nepali students in New Zealand."
+    tenant = current_tenant()
+    # The owner's own about text is shown under the fixed platform paragraph; the default text is not repeated.
+    own_about = [] if t.get("about_text", "") == content.defaults().get("about_text") else data["about"]
+    return {**data, "own_about": own_about, "video_steps": VIDEO_STEPS, "slides": slides, "stats": farmconnect_stats(), "steps": STEPS, "features": FEATURES,
+            "developer": DEVELOPER, "is_test": bool(getattr(tenant, "is_test", False))}

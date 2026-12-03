@@ -61,6 +61,8 @@ def defaults() -> dict:
     name = business_name()
     profile = BusinessProfile.objects.filter(pk=1).first()
     place = ", ".join(p for p in ((profile.suburb if profile else ""), (profile.city if profile else "")) if p) or "New Zealand"
+    if _farmconnect_on():
+        return farmconnect_defaults(name, profile)
     return {
         "site_title": name[:60],
         "tagline": f"Order on WhatsApp for pickup or delivery in {place}"[:120],
@@ -76,6 +78,34 @@ def defaults() -> dict:
         "seo_description": f"{name} in {place}. Order on WhatsApp for pickup or delivery."[:160],
         "whatsapp_number": profile.phone if profile else "",
         **{key: True for key in SWITCHES},
+    }
+
+
+def _farmconnect_on() -> bool:
+    from apps.rbac.policy import module_enabled
+
+    return module_enabled("farmconnect")
+
+
+def farmconnect_defaults(name: str, profile) -> dict:
+    """First texts for a FarmConnect community (the landing page in page.py uses them)."""
+    return {
+        "site_title": name[:60],
+        "tagline": "Farm jobs and shared rides for Nepali students in New Zealand"[:120],
+        "hero_heading": "Find farm work. Share the ride.",
+        "hero_text": "Farm jobs around Tauranga and shared rides from Auckland, for verified Nepali students in New Zealand. Free to join.",
+        "about_heading": "About FarmConnect",
+        "about_text": (f"{name} is a free community for Nepali students in New Zealand. Students verify their student ID, set the times they "
+                       "can work, find seasonal farm jobs, and share rides to work with checked student drivers.\n\n"
+                       "It is run by a small team and built on Anish1989 Business OS."),
+        "products_heading": "Farm jobs",
+        "products_text": "",
+        "contact_heading": "Contact",
+        "contact_text": "Questions about your account, a job or a ride? Contact the FarmConnect team.",
+        "seo_title": f"{name} – farm jobs and shared rides"[:60],
+        "seo_description": "Farm jobs around Tauranga and shared rides from Auckland for verified Nepali students in New Zealand. Free to join."[:160],
+        "whatsapp_number": profile.phone if profile else "",
+        "show_products": False, "show_hours": False, "show_delivery": False, "show_whatsapp": False,
     }
 
 

@@ -1,6 +1,7 @@
 """
 The public website (task 2.9): "/" on a business's address, plus robots.txt
-and sitemap.xml. It uses no cookies and no sessions, and loads no scripts.
+and sitemap.xml. It uses no cookies and no sessions, and loads no scripts
+(except the FarmConnect landing page's own small slider script).
 
 The preview (/website/preview/) shows the saved draft to staff who may see
 the website editor; the staff app shows it in a frame next to the fields.
@@ -20,6 +21,16 @@ from apps.rbac import policy
 from . import content, page
 
 CSP = "default-src 'self'; script-src 'none'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+# The FarmConnect landing page adds only its own slider script and its own video (both from this site).
+CSP_FARMCONNECT = CSP.replace("script-src 'none'", "script-src 'self'") + "; media-src 'self'"
+
+
+def _render(texts: dict, url: str, **extra) -> tuple[str, str]:
+    """The page and its CSP: the FarmConnect landing page when that module is on, otherwise the one-page site."""
+    data = {**page.build(texts, url=url), **extra}
+    if page.farmconnect_on():
+        return render_to_string("website/farmconnect.html", page.farmconnect_page(data)), CSP_FARMCONNECT
+    return render_to_string("website/site.html", data), CSP
 
 
 def _main_url(request, path: str = "/") -> str:
@@ -39,9 +50,9 @@ def _require_site() -> None:
 @require_safe
 def home(request):
     _require_site()
-    html = render_to_string("website/site.html", page.live_page(_main_url(request)))  # no request: no cookies, no user
+    html, csp = _render(content.live_content(), _main_url(request))  # no request: no cookies, no user
     response = HttpResponse(html)
-    response["Content-Security-Policy"] = CSP
+    response["Content-Security-Policy"] = csp
     response["Cache-Control"] = "public, max-age=300"
     return response
 
@@ -54,9 +65,9 @@ def preview(request):
     user = request.user
     if not (user.is_authenticated and policy.has_perm(user, "websites.view")):
         raise PermissionDenied
-    html = render_to_string("website/site.html", {**page.build(content.draft_content(), url=_main_url(request)), "preview": True})
+    html, csp = _render(content.draft_content(), _main_url(request), preview=True)
     response = HttpResponse(html)
-    response["Content-Security-Policy"] = CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
+    response["Content-Security-Policy"] = csp.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
     return response
 
 

@@ -356,6 +356,9 @@ Requirements: [FarmConnect handover](docs/reference/08-farmconnect-handover.md).
   - User guide: new chapter 31 (2 pictures)
   - 1621 tests pass in the full suite (18 new dashboard tests); 77 staff app tests (11 new); 28 of 31 server breaks caught (3 could never change the result and were removed) and 22 of 23 in the staff app (the survivor changes nothing); browser check of both dashboards, privacy and phone layout passed
 - [ ] F.8 Admin reports and CSV export
+- [x] FarmConnect front page (done 3 Dec 2026): a business with FarmConnect switched on gets a landing page with a slider of 4 drawn scenes, live counts, how it works, the walkthrough video with captions, features, safety, about and the developer ("Built by Anish Shrestha, Founder, ARICA Solution Ltd")
+  - Decisions D-219 and D-220; user guide 22.7 (2 pictures); no outside scripts or fonts, strict Content-Security-Policy kept
+  - 1723 tests pass in the full suite (14 new); 18 of 18 deliberate breaks caught; checked at 375 px and desktop width in light and dark mode, no console or CSP errors
 
 ### AI keys (3 Dec 2026)
 - [x] DeepSeek and OpenRouter as AI providers; model pick lists for every AI provider ("Load models" for OpenRouter); OpenRouter's reported cost used for limits

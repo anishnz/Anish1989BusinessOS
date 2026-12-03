@@ -1,6 +1,6 @@
 # 22. Your website
 
-*User guide, chapter 22 · Last updated 23 October 2026*
+*User guide, chapter 22 · Last updated 3 December 2026*
 
 **Who this is for:** the business owner or content manager who writes the website (Websites – Edit) and publishes it (Websites – Publish).
 
@@ -61,3 +61,21 @@ Click **History** to see the last 20 published versions, when and by whom. **Put
 - Search engines find the page through *robots.txt* and *sitemap.xml*, made by the system. The page tells search engines its main address, so extra addresses never count twice.
 - The website is part of the **Websites** module. When it is switched off, the address shows "not found".
 - In the test businesses (chapter 16), version 1 is published with made-up texts, and the draft has one change that is not published yet.
+
+## 22.7 FarmConnect front page
+
+![FarmConnect front page](images/website-farmconnect.png)
+
+When the **FarmConnect** module is switched on (chapter 25), the front page becomes a FarmConnect landing page instead of the one-page site. It has:
+
+1. **Slider** with four drawn pictures: farm jobs, shared rides, verified students, free to join. It moves every 6 seconds and stops when you point at it or use the keyboard. Use **‹ ›**, the dots, the arrow keys, or swipe on a phone. **Pause** stops it. It does not move if your device asks for less motion.
+2. **Live numbers:** verified students, open farm jobs, upcoming rides and seats offered this month. Only counts, never names. They update every 10 minutes, and a number that is 0 is hidden.
+3. **How it works** in four steps, the **walkthrough video** (with captions and a written summary), **features**, **safety and promises**, **about the platform**, and **who built it**.
+4. **Join FarmConnect** and **Log in** buttons open the student app.
+
+Your published website texts (title, tagline, hero, about, contact) still show where they fit. When a text is empty, the page uses a FarmConnect default. Drafts never show until you publish.
+
+The page works on phones and in dark mode:
+
+![FarmConnect front page on a phone, dark mode](images/website-farmconnect-phone.png)
+
