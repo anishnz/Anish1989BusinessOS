@@ -120,6 +120,8 @@ def install(*, actor_email: str = "", only: list[str] | None = None) -> list[str
         made = _platform_accounts(pw)
         if made:
             report.append(f"Platform test accounts: {made} made")
+        if _platform_ai_key():
+            report.append("Platform test AI key: made (not a real key) and offered to two test businesses")
         audit("test_data.installed", actor=None, metadata={"by": actor_email, "result": report})
         _progress("done", "Test data is ready.", len(specs), len(specs))
         return report
@@ -1047,6 +1049,31 @@ def _tickets(users: dict) -> None:
 # ---------------------------------------------------------------------------
 # Remove
 # ---------------------------------------------------------------------------
+PLATFORM_AI_LABEL = "DeepSeek for test businesses (not a real key)"
+
+
+def _platform_ai_key() -> bool:
+    """A made-up platform DeepSeek key, offered to the test restaurant (accepted) and the test butchery (offered)."""
+    from apps.tenants.models import PlatformAIGrant
+    from apps.vault import services as vault
+    from apps.vault.models import Connection
+
+    with schema_context(get_public_schema_name()):
+        if Connection.objects.filter(label=PLATFORM_AI_LABEL).exists():
+            return False
+        conn = vault.create_connection(provider_code="deepseek", label=PLATFORM_AI_LABEL, config={"model": "deepseek-flash"},
+                                       secrets={"api_key": "sk-test-not-real"})
+        for slug, status in (("test_restaurant", PlatformAIGrant.Status.ACCEPTED), ("test_butchery", PlatformAIGrant.Status.OFFERED)):
+            tenant = Tenant.objects.filter(schema_name=slug).first()
+            if tenant is None:
+                continue
+            accepted = status == PlatformAIGrant.Status.ACCEPTED
+            PlatformAIGrant.objects.create(
+                connection_uid=conn.uid, tenant=tenant, status=status, monthly_limit_nzd=Decimal("20.00"),
+                decided_by_email=data.role_email("business_owner") if accepted else "", decided_at=timezone.now() if accepted else None)
+    return True
+
+
 def remove(*, actor_email: str = "") -> list[str]:
     """Delete every test business (and its schema) and the platform test accounts. Real businesses are never touched."""
     from apps.accounts.models import User
@@ -1068,6 +1095,12 @@ def remove(*, actor_email: str = "") -> list[str]:
             Ticket.objects.filter(from_schema=schema).delete()  # copies sent to platform support
             shutil.rmtree(Path(settings.MEDIA_ROOT) / schema, ignore_errors=True)  # its uploaded files, e.g. test student IDs
             report.append(f"{name}: removed")
+        from apps.vault.models import Connection
+
+        with schema_context(get_public_schema_name()):
+            # Raw delete: its offers went with the test businesses, and AI settings that point to keys live only in business schemas.
+            if Connection.objects.filter(label=PLATFORM_AI_LABEL)._raw_delete("default"):
+                report.append("Platform test AI key: removed")
         gone, _ = User.objects.filter(email__startswith="roleas", email__endswith="@" + data.EMAIL_DOMAIN, is_superuser=False).delete()
         if gone:
             report.append("Platform test accounts: removed")

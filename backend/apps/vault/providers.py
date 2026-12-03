@@ -36,6 +36,7 @@ class Field:
     help: str = ""
     default: str = ""
     kind: str = "text"  # "text", "email", "digits" or "graph_version"
+    suggestions: tuple = ()  # shown as a pick list; any other value can still be typed (AI model names)
 
 
 @dataclass(frozen=True)
@@ -124,6 +125,56 @@ def test_anthropic(s, c):
 def test_gemini(s, c):
     r = _http("GET", "https://generativelanguage.googleapis.com/v1beta/models", headers={"x-goog-api-key": s["api_key"]})
     return _from_status(r, "Connected to Google Gemini.")
+
+
+@_safe
+def test_deepseek(s, c):
+    r = _http("GET", "https://api.deepseek.com/models", headers={"Authorization": f"Bearer {s['api_key']}"})
+    return _from_status(r, "Connected to DeepSeek.")
+
+
+@_safe
+def test_openrouter(s, c):
+    r = _http("GET", "https://openrouter.ai/api/v1/key", headers={"Authorization": f"Bearer {s['api_key']}"})
+    return _from_status(r, "Connected to OpenRouter.")
+
+
+# ---------------------------------------------------------------------------
+# Model lists ("Load models" on the form)
+# ---------------------------------------------------------------------------
+MODEL_LIST_MAX = 400
+MODEL_LIST_SECONDS = 24 * 3600
+
+
+def load_models(provider_code: str, api_key: str = "") -> list[str]:
+    """
+    Model ids for the pick list: OpenRouter's public list (only models that support tools, cached for a day), or
+    DeepSeek's list with a saved key. Never raises: an empty list means "type the name yourself".
+    """
+    from django.core.cache import cache
+
+    if provider_code == "openrouter":
+        cached = cache.get("vault:models:openrouter")
+        if cached is not None:
+            return cached
+        try:
+            r = _http("GET", "https://openrouter.ai/api/v1/models")
+            items = r.json().get("data", []) if r.status_code == 200 else []
+        except (requests.RequestException, ValueError, AttributeError):
+            return []
+        names = sorted({str(m.get("id")) for m in items if isinstance(m, dict) and m.get("id")
+                        and "tools" in (m.get("supported_parameters") or [])})[:MODEL_LIST_MAX]
+        if names:
+            cache.set("vault:models:openrouter", names, MODEL_LIST_SECONDS)
+        return names
+    if provider_code == "deepseek" and api_key:
+        try:
+            r = _http("GET", "https://api.deepseek.com/models", headers={"Authorization": f"Bearer {api_key}"})
+            items = r.json().get("data", []) if r.status_code == 200 else []
+        except (requests.RequestException, ValueError, AttributeError):
+            return []
+        return sorted({str(m.get("id")) for m in items if isinstance(m, dict) and m.get("id")})[:MODEL_LIST_MAX]
+    return []
 
 
 @_safe
@@ -259,12 +310,32 @@ def test_bank_transfer(s, c):
 # ---------------------------------------------------------------------------
 # Catalogue
 # ---------------------------------------------------------------------------
+NEW_MODEL_HELP = "Pick from the list or type any model name of this provider. Used by the AI assistant and the website text."
+OPENROUTER_NOTICE = ("OpenRouter sends your requests to the model's own company (for example OpenAI, Anthropic or DeepSeek); "
+                     "check where that company keeps data.")
+OPENROUTER_MODEL_HELP = ("Model names look like provider/model. openrouter/auto lets OpenRouter choose. "
+                         "See the full list at openrouter.ai/models.")
+DEEPSEEK_NOTICE = ("DeepSeek processes and stores data on servers in China. Check that this suits your business and the "
+                   "New Zealand Privacy Act before using it for customer chats.")
 PROVIDERS = {
     p.code: p
     for p in [
-        Provider("openai", "OpenAI", "ai", (Field("api_key", "API key"),), (Field("model", "Default model", False, default="gpt-5.4-mini", help="A small, cheap model with tools. Used by the AI assistant (task 2.4)."),), test_openai, docs_url="https://platform.openai.com/api-keys"),
-        Provider("anthropic", "Anthropic Claude", "ai", (Field("api_key", "API key"),), (Field("model", "Default model", False, default="claude-haiku-5-5", help="A small, cheap model with tools. Used by the AI assistant (task 2.4)."),), test_anthropic, docs_url="https://console.anthropic.com/settings/keys"),
-        Provider("gemini", "Google Gemini", "ai", (Field("api_key", "API key"),), (Field("model", "Default model", False, default="gemini-3.5-flash-lite", help="A small, cheap model with tools. Used by the AI assistant (task 2.4)."),), test_gemini, docs_url="https://aistudio.google.com/apikey"),
+        Provider("openai", "OpenAI", "ai", (Field("api_key", "API key"),), (Field("model", "Default model", False, default="gpt-5.4-mini", help=NEW_MODEL_HELP, suggestions=("gpt-5.4-mini", "gpt-6-luna")),), test_openai, docs_url="https://platform.openai.com/api-keys"),
+        Provider("anthropic", "Anthropic Claude", "ai", (Field("api_key", "API key"),), (Field("model", "Default model", False, default="claude-haiku-5-5", help=NEW_MODEL_HELP, suggestions=("claude-haiku-5-5", "claude-sonnet-5-5")),), test_anthropic, docs_url="https://console.anthropic.com/settings/keys"),
+        Provider("gemini", "Google Gemini", "ai", (Field("api_key", "API key"),), (Field("model", "Default model", False, default="gemini-3.5-flash-lite", help=NEW_MODEL_HELP, suggestions=("gemini-3.5-flash-lite", "gemini-3.8-flash")),), test_gemini, docs_url="https://aistudio.google.com/apikey"),
+        Provider(
+            "deepseek", "DeepSeek", "ai", (Field("api_key", "API key"),),
+            (Field("model", "Default model", False, default="deepseek-flash", help=NEW_MODEL_HELP, suggestions=("deepseek-flash", "deepseek-v4-pro")),),
+            test_deepseek, docs_url="https://platform.deepseek.com/api_keys",
+            help=DEEPSEEK_NOTICE, extra={"notice": True, "load_models": True},
+        ),
+        Provider(
+            "openrouter", "OpenRouter", "ai", (Field("api_key", "API key"),),
+            (Field("model", "Default model", False, default="openrouter/auto", help=OPENROUTER_MODEL_HELP,
+                   suggestions=("openrouter/auto", "~openai/gpt-sol-latest", "~anthropic/claude-sonnet-latest")),),
+            test_openrouter, docs_url="https://openrouter.ai/settings/keys",
+            help=OPENROUTER_NOTICE, extra={"notice": True, "load_models": True},
+        ),
         Provider("ollama", "Local / open model (Ollama)", "ai", (), (Field("base_url", "Server address", help="For example https://ollama.example.com"), Field("model", "Model", False)), test_ollama, help="A model you run yourself. Must be reachable from the platform."),
         Provider(
             "whatsapp_cloud", "WhatsApp Business (Cloud API)", "messaging",

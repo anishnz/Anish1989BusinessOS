@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import api, views
+from . import api, sharing_views, views
 
 app_name = "vault"
 
@@ -12,6 +12,12 @@ web_urlpatterns = [
     path("<int:pk>/test/", views.connection_test, name="test"),
     path("<int:pk>/toggle/", views.connection_toggle, name="toggle"),
     path("<int:pk>/delete/", views.connection_delete, name="delete"),
+    path("models/<slug:provider_code>/", views.connection_models, name="models"),
+    path("ai-order/", views.ai_order, name="ai_order"),
+    # Platform-shared AI keys
+    path("<int:pk>/share/", sharing_views.share, name="share"),
+    path("platform-offers/<uuid:grant_id>/accept/", sharing_views.offer_accept, name="offer_accept"),
+    path("platform-offers/<uuid:grant_id>/decline/", sharing_views.offer_decline, name="offer_decline"),
 ]
 
 # JSON API: /api/integrations/...

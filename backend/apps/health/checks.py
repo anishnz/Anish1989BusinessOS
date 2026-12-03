@@ -397,7 +397,7 @@ def check_ai() -> list[Result]:
     """The AI assistant on WhatsApp (task 2.4): key saved, monthly limit, recent failures."""
     from datetime import timedelta
 
-    from apps.ai import agent
+    from apps.ai import agent, providers
     from apps.ai.models import AIRun
     from apps.rbac.policy import module_enabled
 
@@ -407,12 +407,12 @@ def check_ai() -> list[Result]:
     settings = agent.current_settings()
     if not settings.enabled:
         return [Result("ai", "Connections", label, OK, "Switched off: staff answer every WhatsApp message.")]
-    if agent.ai_connection(settings) is None:
-        return [Result("ai", "Connections", label, WARNING, "Switched on, but no OpenAI, Claude or Gemini key is saved, so it does not answer. "
+    if not agent.ai_sources(settings):
+        return [Result("ai", "Connections", label, WARNING, f"Switched on, but no AI key ({providers.PROVIDER_LIST}) is saved, so it does not answer. "
                                                              "Add one on the Integrations page, or switch the AI off.")]
     spent = agent.spent_this_month()
     limit = settings.monthly_limit
-    if limit <= 0 or spent >= limit:
+    if not agent.usable_sources(settings):
         return [Result("ai", "Connections", label, WARNING, f"This month's limit is reached (about NZ${spent:.2f} of NZ${limit:.2f}). Staff answer until next month, "
                                                              "or raise the limit in the AI assistant settings.")]
     failed = AIRun.objects.filter(result=AIRun.Result.FAILED, created_at__gte=timezone.now() - timedelta(days=1))

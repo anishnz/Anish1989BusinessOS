@@ -8,6 +8,7 @@ from django.contrib import admin, messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connection
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
@@ -37,7 +38,10 @@ def build_form(provider: providers.Provider, *, editing: bool, data=None, initia
 
     form = ConnectionForm(data=data, initial=initial)
     for f in provider.config_fields:
-        form.fields[f"config__{f.name}"] = forms.CharField(label=f.label, required=f.required, initial=f.default, help_text=f.help, max_length=500)
+        # a pick list (datalist) for model names; any other value can still be typed
+        widget = forms.TextInput(attrs={"list": f"suggest-{f.name}", "autocomplete": "off"}) if f.suggestions else None
+        form.fields[f"config__{f.name}"] = forms.CharField(label=f.label, required=f.required, initial=f.default, help_text=f.help,
+                                                           max_length=500, widget=widget)
     for f in provider.secret_fields:
         required = f.required and not editing
         help_text = f.help + (" Leave empty to keep the saved value." if editing else "")
@@ -72,8 +76,48 @@ def connection_list(request):
         "vault/connection_list.html",
         _context(request, title="Integrations and API keys", by_category=by_category, available=available, categories=providers.CATEGORIES,
                  can_manage=access.allowed(request, "manage"), can_configure=access.allowed(request, "configure"), webhook_url=webhook_url,
-                 google_redirect_url=google_redirect_url),
+                 google_redirect_url=google_redirect_url, ai_order=_ai_order_rows() if on_business_site else None),
     )
+
+
+def _ai_order_rows():
+    """The business's AI keys in the order they are tried (own keys and keys the platform shares), or None without the AI module."""
+    from apps.ai import agent
+    from apps.rbac.policy import module_enabled
+
+    if not module_enabled("ai"):
+        return None
+    return agent.ai_sources(agent.current_settings())
+
+
+@login_required
+@require_POST
+def ai_order(request):
+    """Save the order of the AI keys (drag and drop, or Move up / Move down, on the Integrations page)."""
+    from apps.ai import agent
+    from apps.audit.services import audit
+    from apps.rbac.policy import module_enabled
+
+    _need(request, "configure")
+    if connection.schema_name == "public" or not module_enabled("ai"):
+        raise PermissionDenied
+    settings = agent.current_settings()
+    known = [src.key for src in agent.ai_sources(settings)]
+    wanted = []
+    for key in request.POST.getlist("order"):
+        if key in known and key not in wanted:
+            wanted.append(key)
+    if not wanted:
+        messages.error(request, "Nothing to save: the AI order was empty.")
+        return redirect("vault:list")
+    order = wanted + [key for key in known if key not in wanted]
+    before = list(settings.order or [])
+    settings.order = order
+    settings.save(update_fields=["order", "updated_at"])
+    audit("ai.order_change", target_type="ai.AISettings", target_id=settings.pk, target_repr="AI order",
+          changes={"order": [before, order]}, request=request)
+    messages.success(request, "AI order saved. The first key is tried first; if it fails, the next one is used.")
+    return redirect("vault:list")
 
 
 @never_cache
@@ -124,6 +168,27 @@ def connection_edit(request, pk):
                 messages.success(request, f"{conn.label} updated.")
                 return redirect("vault:list")
     return render(request, "vault/connection_form.html", _context(request, title=f"Edit {conn.label}", form=form, provider=provider, connection=conn))
+
+
+@never_cache
+@login_required
+def connection_models(request, provider_code):
+    """Model names for the pick list ("Load models"). DeepSeek needs a saved connection's key (?connection=<id>)."""
+    _need(request, "configure")
+    try:
+        provider = providers.get(provider_code)
+    except KeyError:
+        return JsonResponse({"models": []}, status=404)
+    if provider.category != "ai" or not provider.extra.get("load_models"):
+        return JsonResponse({"models": []}, status=404)
+    api_key = ""
+    pk = request.GET.get("connection", "")
+    if pk.isdigit():
+        conn = Connection.objects.filter(pk=int(pk), provider=provider.code).first()
+        if conn is not None:
+            api_key = services.read_secrets(conn).get("api_key", "")
+    names = providers.load_models(provider.code, api_key)
+    return JsonResponse({"models": names, "message": "" if names else "No list could be loaded. Type the model name yourself."})
 
 
 @login_required

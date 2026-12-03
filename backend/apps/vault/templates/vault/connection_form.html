@@ -1,7 +1,13 @@
 {% extends "admin/base_site.html" %}
 {% block content %}
 <div style="max-width: 640px;">
-  {% if provider.help %}<p>{{ provider.help }}</p>{% endif %}
+  {% if provider.help %}
+    {% if provider.extra.notice %}
+      <p class="vault-notice" role="note" style="border-left: 4px solid #c58a00; background: rgba(197, 138, 0, 0.12); padding: 10px 12px;"><strong>Please note:</strong> {{ provider.help }}</p>
+    {% else %}
+      <p>{{ provider.help }}</p>
+    {% endif %}
+  {% endif %}
   {% if provider.docs_url %}<p>Where to get the key: <a href="{{ provider.docs_url }}" target="_blank" rel="noopener noreferrer">{{ provider.docs_url }}</a></p>{% endif %}
   {% if connection and connection.secret_hints %}
     <p>Saved keys: {% for name, hint in connection.secret_hints.items %}<code>{{ name }}: {{ hint }}</code> {% endfor %}</p>
@@ -10,8 +16,49 @@
     {% csrf_token %}
     {{ form.non_field_errors }}
     {{ form.as_p }}
+    {% for f in provider.config_fields %}{% if f.suggestions %}
+      <datalist id="suggest-{{ f.name }}">{% for s in f.suggestions %}<option value="{{ s }}"></option>{% endfor %}</datalist>
+    {% endif %}{% endfor %}
+    {% if provider.extra.load_models %}
+      <p>
+        <button type="button" class="button" id="load-models"
+                data-url="{% url 'vault:models' provider.code %}{% if connection %}?connection={{ connection.pk }}{% endif %}">Load models</button>
+        <span id="load-models-note" aria-live="polite"><small>{% if provider.code == "deepseek" and not connection %}Save the key first, then load the full list from DeepSeek.{% else %}Fills the model list with every model that can use tools.{% endif %}</small></span>
+      </p>
+    {% endif %}
     <div class="submit-row"><input type="submit" value="Save" class="default"> <a href="{% url 'vault:list' %}">Cancel</a></div>
   </form>
   <p><small>Keys are encrypted before they are stored and are never shown again.</small></p>
 </div>
+{% if provider.extra.load_models %}
+<script>
+(function () {
+  var button = document.getElementById("load-models");
+  var note = document.getElementById("load-models-note");
+  var list = document.getElementById("suggest-model");
+  if (!button || !list) { return; }
+  button.addEventListener("click", function () {
+    button.disabled = true;
+    note.textContent = "Loading…";
+    fetch(button.dataset.url, { credentials: "same-origin" })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        var models = (data && data.models) || [];
+        if (!models.length) { note.textContent = (data && data.message) || "No list could be loaded. Type the model name yourself."; return; }
+        var have = {};
+        Array.prototype.forEach.call(list.options, function (o) { have[o.value] = true; });
+        models.forEach(function (name) {
+          if (have[name]) { return; }
+          var option = document.createElement("option");
+          option.value = name;
+          list.appendChild(option);
+        });
+        note.textContent = models.length + " models loaded. Start typing in Default model to pick one.";
+      })
+      .catch(function () { note.textContent = "No list could be loaded. Type the model name yourself."; })
+      .finally(function () { button.disabled = false; });
+  });
+})();
+</script>
+{% endif %}
 {% endblock %}

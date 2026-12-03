@@ -571,7 +571,8 @@ class TestPages:
     def test_settings_page(self, shop_ai, client_for, tenant_a):
         manager = verified_staff_client(client_for, tenant_a, "ai@a.test", "ai_manager")
         page = manager.get("/admin/ai/aisettings/", follow=True).content.decode()
-        assert "Answering with anthropic key (claude-haiku-5-5)." in page and "0 answer(s), about NZ$0.00 of NZ$20.00" in page
+        assert "Answering with anthropic key (claude-haiku-5-5, paid by this business)." in page
+        assert "0 answer(s), about NZ$0.00 of NZ$20.00 on this business&#x27;s own keys" in page
         data = {"enabled": "on", "connection": "", "monthly_limit": "35.00", "max_answers_per_chat_per_day": "20", "usd_to_nzd": "1.8",
                 "price_input": "", "price_output": "", "instructions": "Halal only."}
         assert manager.post("/admin/ai/aisettings/1/change/", data).status_code == 302
@@ -620,7 +621,7 @@ class TestPages:
 
             AISettings.objects.update(enabled=True)
             Connection.objects.filter(category="ai").delete()
-            assert "no OpenAI, Claude or Gemini key" in checks.check_ai()[0].message
+            assert "no AI key (OpenAI, Claude, Gemini, DeepSeek or OpenRouter)" in checks.check_ai()[0].message
             assert "ai" in {r.code for r in checks.business_checks(tenant_a, live=False)}
 
 

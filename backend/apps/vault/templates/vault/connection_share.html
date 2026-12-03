@@ -1,0 +1,56 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<div style="max-width: 980px; overflow-x: auto;">
+  <p><strong>{{ conn.label }}</strong> ({{ conn.provider }}). The platform pays this provider's bill for every business that accepts. Businesses never see the key. The costs below are estimates from each business's AI log for this month.</p>
+
+  <h2>Offer to businesses</h2>
+  {% if businesses %}
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="offer">
+    {% if form_error %}<p class="errornote">{{ form_error }}</p>{% endif %}
+    <fieldset style="border:0; padding:0;">
+      <legend>Businesses with the AI module switched on</legend>
+      {% for t in businesses %}
+        <div><label><input type="checkbox" name="tenant" value="{{ t.pk }}"> {{ t.name }} <small>({{ t.schema_name }}{% if t.is_test %}, test{% endif %})</small></label></div>
+      {% endfor %}
+    </fieldset>
+    <p><label for="id_limit">Monthly limit per business (NZ$, empty = no limit)</label><br>
+      <input type="text" id="id_limit" name="limit" inputmode="decimal" style="width: 140px;"></p>
+    <div class="submit-row"><input type="submit" value="Offer the key" class="default"> <a href="{% url 'vault:list' %}">Back</a></div>
+  </form>
+  {% else %}
+    <p>No business has the AI module switched on yet.</p>
+  {% endif %}
+
+  <h2>Businesses</h2>
+  <table style="width: 100%;">
+    <thead><tr><th>Business</th><th>Status</th><th>Monthly limit (NZ$)</th><th>Used this month (NZ$, estimate)</th><th>Decided</th><th></th></tr></thead>
+    <tbody>
+    {% for g in grants %}
+      <tr>
+        <td>{{ g.tenant.name }}</td>
+        <td>{{ g.get_status_display }}</td>
+        <td>
+          {% if g.status != "revoked" %}
+          <form method="post" style="display:inline">{% csrf_token %}
+            <input type="hidden" name="action" value="limit"><input type="hidden" name="grant" value="{{ g.pk }}">
+            <label class="visually-hidden" for="limit-{{ g.pk }}">Monthly limit for {{ g.tenant.name }}</label>
+            <input type="text" id="limit-{{ g.pk }}" name="limit" value="{{ g.monthly_limit_nzd|default_if_none:'' }}" inputmode="decimal" style="width: 90px;">
+            <button type="submit" class="button">Save</button>
+          </form>
+          {% else %}{{ g.monthly_limit_nzd|default_if_none:"No limit" }}{% endif %}
+        </td>
+        <td>{{ g.spent_this_month }}</td>
+        <td>{% if g.decided_at %}{{ g.decided_at|date:"j M Y H:i" }}{% if g.decided_by_email %}<br><small>{{ g.decided_by_email }}</small>{% endif %}{% else %}–{% endif %}</td>
+        <td>{% if g.status != "revoked" %}
+          <form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="action" value="revoke"><input type="hidden" name="grant" value="{{ g.pk }}">
+          <button type="submit" class="button" style="background:#ba2121">Withdraw</button></form>{% endif %}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="6">Not shared with any business yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -286,6 +286,23 @@ class TestPage:
 
         assert not User.objects.filter(email__startswith="roleas").exists()
 
+    def test_platform_test_ai_key_is_made_up_offered_and_removed(self, butchery):
+        from apps.tenants.models import PlatformAIGrant
+        from apps.vault import services as vault
+        from apps.vault.models import Connection
+
+        with schema_context("public"):
+            key = Connection.objects.get(label=services.PLATFORM_AI_LABEL)
+            assert (key.provider, key.category, vault.read_secrets(key)) == ("deepseek", "ai", {"api_key": "sk-test-not-real"})
+        grant = PlatformAIGrant.objects.get(connection_uid=key.uid)
+        assert (grant.tenant.schema_name, grant.status, str(grant.monthly_limit_nzd)) == ("test_butchery", "offered", "20.00")
+        assert services.install(only=["test_butchery"])[-1] != "Platform test AI key: made (not a real key) and offered to two test businesses"
+        report = services.remove()
+        assert "Platform test AI key: removed" in report
+        with schema_context("public"):
+            assert not Connection.objects.filter(label=services.PLATFORM_AI_LABEL).exists()
+        assert not PlatformAIGrant.objects.exists()
+
     def test_remove_never_touches_a_real_business(self, db, demo_password, tenant_a):
         assert services.remove() == []
         assert Tenant.objects.filter(schema_name="tenant_a").exists()

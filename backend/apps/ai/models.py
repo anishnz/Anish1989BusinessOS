@@ -1,8 +1,9 @@
 """
 AI assistant on WhatsApp (task 2.4, D-140 to D-146).
 
-- AISettings: one row per business (on or off, which AI connection, monthly
-  limit in NZ$, prices for the cost estimate, extra instructions).
+- AISettings: one row per business (on or off, the order of the AI keys to try,
+  monthly limit in NZ$ for the business's own keys, prices for the cost
+  estimate, extra instructions).
 - AIChat: the AI's state in one WhatsApp conversation (the draft order it is
   building, whether it handed the chat over to staff).
 - AIRun: the AI log, one row per answer (model, tokens, estimated cost, the
@@ -20,10 +21,15 @@ class AISettings(models.Model):
         help_text="It only answers when an AI key is saved on the Integrations page and WhatsApp is connected.")
     connection = models.ForeignKey(
         "vault.Connection", null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
-        verbose_name="AI connection", help_text="Empty = the first working AI connection (OpenAI, Claude or Gemini).")
+        verbose_name="AI connection",
+        help_text="Used only while no AI order is saved on the Integrations page. Empty = the first working AI connection.")
+    order = models.JSONField(
+        "AI order", default=list, blank=True,
+        help_text="The AI keys to try, first to last: 'own:<connection id>' or 'platform:<grant id>'. Set on the Integrations page.")
     monthly_limit = models.DecimalField(
         "Monthly limit (NZ$)", max_digits=8, decimal_places=2, default=Decimal("20.00"),
-        help_text="When this month's estimated AI cost reaches it, the AI stops and staff answer. 0 = the AI never answers.")
+        help_text="For this business's own AI keys: when this month's estimated cost on them reaches it, they are not used and staff "
+                  "answer (unless a key paid by the platform is in the AI order). 0 = never use this business's own keys.")
     usd_to_nzd = models.DecimalField(
         "US$ 1 = NZ$", max_digits=6, decimal_places=3, default=Decimal("1.770"),
         help_text="AI providers charge in US dollars. Used for the cost estimate only.")
@@ -76,8 +82,15 @@ class AIRun(models.Model):
                                 help_text="The customer's message the AI answered.")
     reply = models.ForeignKey("inbox.Message", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     order = models.ForeignKey("orders.Order", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    class PaidBy(models.TextChoices):
+        BUSINESS = "business", "This business"
+        PLATFORM = "platform", "The platform"
+
     provider = models.CharField(max_length=30)
     model = models.CharField(max_length=100)
+    paid_by = models.CharField("Paid by", max_length=10, choices=PaidBy.choices, default=PaidBy.BUSINESS)
+    source_label = models.CharField("AI key used", max_length=120, blank=True)
+    grant_id = models.UUIDField(null=True, blank=True, help_text="The platform's shared key (offer) used, if any.")
     result = models.CharField(max_length=20, choices=Result.choices)
     input_tokens = models.PositiveIntegerField(default=0)
     output_tokens = models.PositiveIntegerField(default=0)

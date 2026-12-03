@@ -8,7 +8,7 @@ Anish1989 Business OS is a multi-tenant SaaS platform for small and medium busin
 |---|---|
 | Owner | Anish Shrestha |
 | Stage | Steps 1 and 2 complete; Step 3: tasks 3.1 and 3.2 done; FarmConnect: tasks F.1 to F.5 and the F.8a dashboards done (F.6, F.7 and F.8 reports later) |
-| Last updated | 3 December 2026 |
+| Last updated | 3 December 2026 (AI keys: DeepSeek, OpenRouter, AI order, platform keys) |
 | First pilot target | Gorkha Butchery, Auckland |
 
 ## Current stage

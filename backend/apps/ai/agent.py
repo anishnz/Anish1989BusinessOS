@@ -10,8 +10,10 @@ The AI assistant that answers customers on WhatsApp (task 2.4, D-140 to D-146).
      or a newer message arrived (that one gets the answer);
    - hands the chat to staff when the monthly NZ$ limit or the daily limit
      per chat is reached, or the customer sent a photo, voice note or file;
-   - otherwise asks the AI (OpenAI, Claude or Gemini) with the last day of
-     the chat, the shop's rules and the tools (tools.py), up to 6 rounds;
+   - otherwise asks the AI with the last day of the chat, the shop's rules
+     and the tools (tools.py), up to 6 rounds. The AI keys are tried in the
+     business's AI order (own keys and keys the platform shares, task AI-2):
+     when a provider fails before any tool ran, the next key is tried;
    - sends the AI's answer and writes the AI log (AIRun) with tokens and the
      estimated cost.
 3. The AI never confirms orders and never changes prices: only tools do the
@@ -22,8 +24,10 @@ from __future__ import annotations
 import json
 import logging
 import time as clock  # noqa: I001
+from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from decimal import Decimal
+from typing import Callable
 
 from django.core.cache import cache
 from django.db import connection, transaction
@@ -52,15 +56,103 @@ def current_settings() -> AISettings:
     return AISettings.objects.get_or_create(pk=1)[0]
 
 
-def ai_connection(settings: AISettings | None = None):
-    """The AI connection to use (the chosen one, or the first working one), or None."""
+# ---------------------------------------------------------------------------
+# AI sources: the keys to try, in the business's order (task AI-2)
+# ---------------------------------------------------------------------------
+BUSINESS, PLATFORM = AIRun.PaidBy.BUSINESS, AIRun.PaidBy.PLATFORM
+
+
+@dataclass
+class AISource:
+    """One AI key the business can use: its own connection, or a key the platform shares with it (and pays for)."""
+
+    key: str  # "own:<connection uid>" or "platform:<grant id>"
+    label: str
+    provider: str
+    model: str
+    paid_by: str
+    read_key: Callable[[], str]
+    grant_id: object = None
+    connection: object = None  # the business's own vault Connection
+
+    @property
+    def provider_label(self) -> str:
+        return providers.LABELS.get(self.provider, self.provider)
+
+
+def _own_sources() -> list[AISource]:
+    from apps.vault import services as vault
     from apps.vault.models import Connection
 
+    usable = (Connection.objects.filter(category="ai", provider__in=providers.SUPPORTED)
+              .exclude(status=Connection.Status.DISABLED).order_by("is_backup", "id"))
+    return [AISource(f"own:{c.uid}", c.label, c.provider, providers.model_for(c.provider, c.config), BUSINESS,
+                     (lambda c=c: vault.read_secrets(c).get("api_key", "")), connection=c) for c in usable]
+
+
+def _platform_sources() -> list[AISource]:
+    """Keys the platform shares with this business and the business accepted (apps.vault.sharing). Never raises."""
+    try:
+        from apps.vault import sharing
+
+        items = sharing.platform_sources()
+    except (ImportError, AttributeError):
+        return []
+    except Exception:  # noqa: BLE001 - a problem with shared keys must not stop the business's own keys
+        log.exception("Could not read the platform's shared AI keys")
+        return []
+    found = []
+    for item in items or []:
+        provider = item.get("provider")
+        if provider not in providers.SUPPORTED or not item.get("key") or not callable(item.get("read_key")):
+            continue
+        found.append(AISource(str(item["key"]), item.get("label") or providers.LABELS.get(provider, provider), provider,
+                              item.get("model") or providers.DEFAULT_MODELS[provider], PLATFORM, item["read_key"],
+                              grant_id=item.get("grant_id")))
+    return found
+
+
+def ai_sources(settings: AISettings | None = None) -> list[AISource]:
+    """Every usable AI key, first to last: the saved AI order, then any key not in it (own keys first, oldest first)."""
     settings = settings or current_settings()
-    usable = Connection.objects.filter(category="ai", provider__in=providers.SUPPORTED).exclude(status=Connection.Status.DISABLED)
-    if settings.connection_id:
-        return usable.filter(pk=settings.connection_id).first()
-    return usable.order_by("is_backup", "id").first()
+    own, shared = _own_sources(), _platform_sources()
+    if not settings.order and settings.connection_id:  # the older "chosen connection" setting still goes first
+        own.sort(key=lambda src: src.connection.pk != settings.connection_id)
+    everything = own + shared
+    by_key = {src.key: src for src in everything}
+    ordered, seen = [], set()
+    for key in settings.order or []:
+        if isinstance(key, str) and key in by_key and key not in seen:
+            ordered.append(by_key[key])
+            seen.add(key)
+    return ordered + [src for src in everything if src.key not in seen]
+
+
+def platform_allowance(grant_id) -> Decimal | None:
+    """NZ$ the platform still allows this month for a shared key (None = no limit). 0 when it cannot be checked."""
+    try:
+        from apps.vault import sharing
+
+        return sharing.platform_allowance(grant_id)
+    except Exception:  # noqa: BLE001 - when in doubt, do not spend the platform's money
+        log.exception("Could not check the platform's limit for a shared AI key")
+        return Decimal("0")
+
+
+def usable_sources(settings: AISettings | None = None) -> list[AISource]:
+    """The AI sources that are inside their monthly limits, in order."""
+    settings = settings or current_settings()
+    own_ok = spent_this_month() < settings.monthly_limit  # a limit of 0 never allows own keys
+    usable = []
+    for src in ai_sources(settings):
+        if src.paid_by == BUSINESS:
+            if own_ok:
+                usable.append(src)
+        else:
+            allowance = platform_allowance(src.grant_id)
+            if allowance is None or allowance > 0:
+                usable.append(src)
+    return usable
 
 
 def month_start():
@@ -68,11 +160,16 @@ def month_start():
     return timezone.make_aware(datetime(today.year, today.month, 1))
 
 
-def spent_this_month() -> Decimal:
-    return AIRun.objects.filter(created_at__gte=month_start()).aggregate(total=Sum("cost"))["total"] or Decimal("0")
+def spent_this_month(paid_by: str = BUSINESS) -> Decimal:
+    """This month's estimated cost on the business's own keys (or on the platform's keys with paid_by=PLATFORM)."""
+    runs = AIRun.objects.filter(created_at__gte=month_start(), paid_by=paid_by)
+    return runs.aggregate(total=Sum("cost"))["total"] or Decimal("0")
 
 
-def cost_of(model: str, input_tokens: int, output_tokens: int, settings: AISettings) -> Decimal:
+def cost_of(model: str, input_tokens: int, output_tokens: int, settings: AISettings, reported_usd: Decimal | None = None) -> Decimal:
+    """Estimated NZ$: the provider's own reported cost when it gives one (OpenRouter), else tokens x the price table."""
+    if reported_usd is not None:
+        return (reported_usd * settings.usd_to_nzd).quantize(Decimal("0.00001"))
     price_in, price_out = providers.PRICES.get(model, providers.UNKNOWN_PRICE)
     if settings.price_input is not None:
         price_in = settings.price_input
@@ -87,7 +184,7 @@ def is_on() -> bool:
     from apps.rbac.policy import module_enabled
 
     settings = current_settings()
-    return settings.enabled and module_enabled("ai") and whatsapp_connected() and ai_connection(settings) is not None
+    return settings.enabled and module_enabled("ai") and whatsapp_connected() and bool(ai_sources(settings))
 
 
 # ---------------------------------------------------------------------------
@@ -249,7 +346,7 @@ def _answer(message: Message, conversation: Conversation) -> str:
         return "handed_over"
     if message.text.strip().upper() in inbox.STOP_WORDS:
         return "stop"
-    if settings.monthly_limit <= 0 or spent_this_month() >= settings.monthly_limit:
+    if not usable_sources(settings):
         hand_over(chat, "Monthly AI limit reached", tell=True)
         return "limit"
     day_start = timezone.make_aware(datetime.combine(timezone.localdate(), time.min))
@@ -334,44 +431,70 @@ def _short(value, limit: int) -> object:
 
 
 def _ask_ai(message: Message, conversation: Conversation, chat: AIChat, settings: AISettings) -> str:
-    from apps.vault import services as vault
-
-    conn = ai_connection(settings)
-    model = providers.model_for(conn.provider, conn.config)
-    run = AIRun(conversation=conversation, message=message, provider=conn.provider, model=model[:100], result=R.ANSWERED)
+    sources = usable_sources(settings)
+    if not sources:  # answer() checks this first; stay safe if a limit was reached in between
+        hand_over(chat, "Monthly AI limit reached", tell=True)
+        return "limit"
+    run = AIRun(conversation=conversation, message=message, result=R.ANSWERED)
     ctx = tools.Context(chat=chat, customer=conversation.customer)
     started = clock.monotonic()
-    turns = _turns(conversation)
     text = ""
-    try:
-        key = vault.read_secrets(conn).get("api_key", "")
-        system = system_prompt(chat, settings)
-        for _ in range(MAX_ROUNDS):
-            reply = providers.chat(conn.provider, key, model, system, turns, tools.specs())
-            run.input_tokens += reply.input_tokens
-            run.output_tokens += reply.output_tokens
-            text = reply.text
-            if not reply.calls:
+    failed: list[tuple[AISource, str]] = []
+    reported, all_reported = Decimal("0"), True
+    source = sources[0]
+    for source in sources:
+        run.provider, run.model = source.provider, source.model[:100]
+        run.paid_by, run.source_label, run.grant_id = source.paid_by, source.label[:120], source.grant_id
+        run.input_tokens = run.output_tokens = 0
+        reported, all_reported = Decimal("0"), True
+        turns = _turns(conversation)
+        text = ""
+        try:
+            key = source.read_key()
+            system = system_prompt(chat, settings)
+            for _ in range(MAX_ROUNDS):
+                reply = providers.chat(source.provider, key, source.model, system, turns, tools.specs())
+                run.input_tokens += reply.input_tokens
+                run.output_tokens += reply.output_tokens
+                if reply.cost_usd is None:
+                    all_reported = False
+                else:
+                    reported += reply.cost_usd
+                text = reply.text
+                if not reply.calls:
+                    break
+                turns.append({"role": "assistant", "text": reply.text, "calls": reply.calls, "raw": reply.raw})
+                results = []
+                for call in reply.calls:
+                    result = tools.run(ctx, call.name, call.args)
+                    ctx.steps.append({"tool": call.name, "args": _short(call.args, 600), "result": _short(result, 1200)})
+                    results.append((call, result))
+                turns.append({"role": "tool", "results": results})
+                text = ""
+            else:
+                ctx.handover = ctx.handover or "The AI needed too many steps"
+            break
+        except providers.AIError as exc:
+            failed.append((source, str(exc)))
+            if ctx.steps:  # tools already acted with this key: another key could repeat them, so staff take over
+                run.result, run.note = R.FAILED, str(exc)[:300]
+                ctx.handover = ctx.handover or "The AI could not answer"
                 break
-            turns.append({"role": "assistant", "text": reply.text, "calls": reply.calls, "raw": reply.raw})
-            results = []
-            for call in reply.calls:
-                result = tools.run(ctx, call.name, call.args)
-                ctx.steps.append({"tool": call.name, "args": _short(call.args, 600), "result": _short(result, 1200)})
-                results.append((call, result))
-            turns.append({"role": "tool", "results": results})
-            text = ""
-        else:
-            ctx.handover = ctx.handover or "The AI needed too many steps"
-    except providers.AIError as exc:
-        run.result, run.note = R.FAILED, str(exc)[:300]
+            continue  # nothing happened yet: try the next key in the AI order
+        except Exception as exc:  # noqa: BLE001 - never leave the customer without an answer
+            log.exception("AI answer failed")
+            run.result, run.note = R.FAILED, f"Unexpected problem ({type(exc).__name__})"
+            ctx.handover = ctx.handover or "The AI could not answer"
+            break
+    else:  # every key failed before any tool ran
+        run.result, run.note = R.FAILED, (failed[-1][1] if failed else "No AI key could answer")[:300]
         ctx.handover = ctx.handover or "The AI could not answer"
-    except Exception as exc:  # noqa: BLE001 - never leave the customer without an answer
-        log.exception("AI answer failed")
-        run.result, run.note = R.FAILED, f"Unexpected problem ({type(exc).__name__})"
-        ctx.handover = ctx.handover or "The AI could not answer"
+    if failed and run.result == R.ANSWERED:
+        first, error = failed[0]
+        run.note = f"Used {source.label} after {first.label} failed: {error}"[:300]
     run.duration_ms = int((clock.monotonic() - started) * 1000)
-    run.cost = cost_of(model, run.input_tokens, run.output_tokens, settings)
+    run.cost = cost_of(run.model, run.input_tokens, run.output_tokens, settings,
+                       reported_usd=reported if all_reported and run.input_tokens + run.output_tokens else None)
     run.tools = ", ".join(dict.fromkeys(step["tool"] for step in ctx.steps))[:300]
     run.steps = ctx.steps[:30]
     chat.refresh_from_db()

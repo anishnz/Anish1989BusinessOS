@@ -3,6 +3,9 @@
 <div style="max-width: 980px; overflow-x: auto;">
   <p>Connect your own accounts for AI, messaging, email, SMS and payments. Keys are encrypted and never shown again after saving; only the last 4 characters are displayed.</p>
 
+  {% if ai_order is not None %}{% include "vault/_ai_order.html" %}{% endif %}
+  {% include "vault/_platform_offers.html" %}
+
   {% for category, connections in by_category.items %}
     <h2>{{ category }}</h2>
     <table style="width: 100%;">

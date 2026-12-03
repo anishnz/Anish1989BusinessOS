@@ -67,16 +67,21 @@ class AISettingsAdmin(BusinessOnlyAdminMixin, admin.ModelAdmin):
             return "The AI module is switched off for this business."
         if not whatsapp_connected():
             return "Waiting: WhatsApp is not connected (Integrations page)."
-        conn = agent.ai_connection(obj)
-        if conn is None:
-            return "Waiting: save an OpenAI, Claude or Gemini key on the Integrations page."
-        return f"Answering with {conn.label} ({providers.model_for(conn.provider, conn.config)})."
+        sources = agent.ai_sources(obj)
+        if not sources:
+            return f"Waiting: save an AI key ({providers.PROVIDER_LIST}) on the Integrations page."
+        first = sources[0]
+        paid = "paid by the platform" if first.paid_by == agent.PLATFORM else "paid by this business"
+        more = f" Then {len(sources) - 1} more key(s) in the AI order if it fails." if len(sources) > 1 else ""
+        return f"Answering with {first.label} ({first.model}, {paid}).{more}"
 
     @admin.display(description="This month")
     def this_month(self, obj):
         spent = agent.spent_this_month()
+        platform = agent.spent_this_month(agent.PLATFORM)
         runs = AIRun.objects.filter(created_at__gte=agent.month_start()).count()
-        return f"{runs} answer(s), about NZ${spent:.2f} of NZ${obj.monthly_limit:.2f}"
+        shared = f"; about NZ${platform:.2f} on keys the platform pays for" if platform else ""
+        return f"{runs} answer(s), about NZ${spent:.2f} of NZ${obj.monthly_limit:.2f} on this business's own keys{shared}"
 
 
 @admin.register(AIRun)

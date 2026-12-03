@@ -1,0 +1,43 @@
+{% load vault_sharing %}{% platform_ai_panel as panel %}
+{% if panel.platform %}
+  {% if panel.keys and can_manage %}
+  <section aria-labelledby="share-ai-title" style="margin: 12px 0 20px;">
+    <h2 id="share-ai-title">Share the platform's AI keys</h2>
+    <p>Offer one of the platform's AI keys to chosen businesses. The platform pays that provider's bill; a business uses the key only after it accepts. Businesses never see the key.</p>
+    <ul>
+    {% for k in panel.keys %}
+      <li>{{ k.label }} <small>({{ k.provider }})</small> – <a href="{% url 'vault:share' k.pk %}">Share with businesses</a></li>
+    {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+{% elif panel.offers %}
+  <section aria-labelledby="platform-offers-title" style="margin: 12px 0 20px;">
+    <h2 id="platform-offers-title">Offered by the platform</h2>
+    <p>The platform offers these AI keys to your business. The platform pays for them; you never see the key. Estimated costs still show in the AI log.</p>
+    <table style="width: 100%;">
+      <thead><tr><th>Name</th><th>Provider</th><th>Model</th><th>Monthly limit</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      {% for o in panel.offers %}
+        <tr>
+          <td>{{ o.label }}</td>
+          <td>{{ o.provider }}</td>
+          <td><code>{{ o.model }}</code></td>
+          <td>{% if o.monthly_limit_nzd is None %}No limit{% else %}NZ${{ o.monthly_limit_nzd }}{% endif %}</td>
+          <td>{% if o.status == "accepted" %}In use{% else %}Offered{% endif %}{% if not o.usable %}<br><small>Not working right now</small>{% endif %}</td>
+          <td>
+            {% if can_configure %}
+              {% if o.status == "offered" %}
+                <form method="post" action="{% url 'vault:offer_accept' o.id %}" style="display:inline">{% csrf_token %}<button type="submit" class="button">Accept</button></form>
+                <form method="post" action="{% url 'vault:offer_decline' o.id %}" style="display:inline">{% csrf_token %}<button type="submit" class="button">Decline</button></form>
+              {% else %}
+                <form method="post" action="{% url 'vault:offer_decline' o.id %}" style="display:inline">{% csrf_token %}<button type="submit" class="button">Stop using</button></form>
+              {% endif %}
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+{% endif %}

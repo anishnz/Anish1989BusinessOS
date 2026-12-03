@@ -4,6 +4,8 @@ Tenants (businesses) and their domains.
 These tables live in the `public` schema. Each Tenant row owns one
 PostgreSQL schema that holds that business's own data.
 """
+import uuid
+
 from django.db import models
 from django_tenants.models import DomainMixin, TenantMixin
 
@@ -107,3 +109,39 @@ class CustomDomain(models.Model):
     @property
     def txt_value(self) -> str:
         return f"anish1989-verify={self.token}"
+
+
+class PlatformAIGrant(models.Model):
+    """
+    The Super Admin offers one of the platform's own AI keys (a public-schema vault Connection, category "ai")
+    to a business. The platform pays that provider's bill. The business uses it only after accepting.
+    Lives in the public schema only (this app is shared-only), so businesses never get a copy of this table.
+    """
+
+    class Status(models.TextChoices):
+        OFFERED = "offered", "Offered"
+        ACCEPTED = "accepted", "Accepted"
+        DECLINED = "declined", "Declined"
+        REVOKED = "revoked", "Revoked"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    connection_uid = models.UUIDField(help_text="The platform's AI connection (public schema).")
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name="ai_grants")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.OFFERED)
+    monthly_limit_nzd = models.DecimalField(
+        "Monthly limit (NZ$)", max_digits=10, decimal_places=2, null=True, blank=True,
+        help_text="Empty = no limit. The platform pays up to this estimated amount a month for this business.",
+    )
+    offered_by = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    offered_at = models.DateTimeField(auto_now_add=True)
+    decided_by_id = models.BigIntegerField(null=True, blank=True, help_text="The business user (their own schema).")
+    decided_by_email = models.CharField(max_length=254, blank=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["tenant__name"]
+        constraints = [models.UniqueConstraint(fields=["connection_uid", "tenant"], name="one_ai_grant_per_key_and_business")]
+
+    def __str__(self) -> str:
+        return f"AI key {self.connection_uid} for {self.tenant.name} ({self.status})"

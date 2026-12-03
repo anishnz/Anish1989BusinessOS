@@ -357,6 +357,12 @@ Requirements: [FarmConnect handover](docs/reference/08-farmconnect-handover.md).
   - 1621 tests pass in the full suite (18 new dashboard tests); 77 staff app tests (11 new); 28 of 31 server breaks caught (3 could never change the result and were removed) and 22 of 23 in the staff app (the survivor changes nothing); browser check of both dashboards, privacy and phone layout passed
 - [ ] F.8 Admin reports and CSV export
 
+### AI keys (3 Dec 2026)
+- [x] DeepSeek and OpenRouter as AI providers; model pick lists for every AI provider ("Load models" for OpenRouter); OpenRouter's reported cost used for limits
+- [x] AI order: drag-and-drop (and Up/Down) order of AI keys with automatic fallback when a key fails or reaches its limit; the AI log shows which key answered and who paid
+- [x] Platform-shared AI keys: the Super Admin offers a platform key to chosen businesses with a monthly NZ$ limit and sees each business's use; the business accepts, declines or stops using it; the platform pays and the business never sees the key
+- Decisions D-214 to D-218; user guide chapter 32 (3 pictures); test data: a made-up platform DeepSeek key offered to two test businesses (one accepted)
+
 ## Step 4: Learning and jobs flow
 
 Not started.

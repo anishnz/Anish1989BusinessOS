@@ -1,0 +1,72 @@
+{% comment %}The AI order (task AI-2): drag rows, or use Move up / Move down, then Save order. The first key is tried first.{% endcomment %}
+<section id="ai-order" aria-labelledby="ai-order-title" style="margin: 0 0 24px;">
+  <h2 id="ai-order-title">AI order</h2>
+  {% if ai_order %}
+    <p>The AI (WhatsApp answers and website text) tries these keys from the top. If one fails (key refused, no credit, provider down) or has reached its monthly limit, the next one is used.{% if can_configure %} Drag a row, or use the arrows, then click <strong>Save order</strong>.{% endif %}</p>
+    <form method="post" action="{% url 'vault:ai_order' %}" id="ai-order-form">
+      {% csrf_token %}
+      <ol id="ai-order-list" style="list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; max-width: 760px;">
+        {% for src in ai_order %}
+          <li class="ai-order-row" data-key="{{ src.key }}" {% if can_configure %}draggable="true"{% endif %}
+              style="display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; border: 1px solid var(--hairline-color, #ccc); border-radius: 6px; padding: 8px 10px; background: var(--body-bg, #fff);">
+            <input type="hidden" name="order" value="{{ src.key }}">
+            {% if can_configure %}<span aria-hidden="true" title="Drag to move" style="cursor: grab; font-size: 18px; line-height: 1;">⠿</span>{% endif %}
+            <span class="ai-order-pos" style="font-weight: 600; min-width: 1.5em;">{{ forloop.counter }}.</span>
+            <span style="flex: 1 1 220px; min-width: 0;"><strong>{{ src.label }}</strong> · {{ src.provider_label }} · <code>{{ src.model }}</code><br>
+              <small>{% if src.paid_by == "platform" %}Paid by: the platform{% else %}Paid by: this business{% endif %}</small></span>
+            {% if can_configure %}
+              <span style="display: flex; gap: 4px;">
+                <button type="button" class="button ai-up" aria-label="Move {{ src.label }} up">↑ Up</button>
+                <button type="button" class="button ai-down" aria-label="Move {{ src.label }} down">↓ Down</button>
+              </span>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ol>
+      {% if can_configure %}<p style="margin-top: 10px;"><button type="submit" class="button default">Save order</button> <span id="ai-order-note" aria-live="polite"></span></p>{% endif %}
+    </form>
+    {% if can_configure %}
+    <script>
+    (function () {
+      var list = document.getElementById("ai-order-list");
+      var note = document.getElementById("ai-order-note");
+      if (!list) { return; }
+      var dragged = null;
+      function renumber(focusRow, focusClass) {
+        Array.prototype.forEach.call(list.querySelectorAll(".ai-order-row"), function (row, i) {
+          row.querySelector(".ai-order-pos").textContent = (i + 1) + ".";
+        });
+        if (note) { note.textContent = "Order changed. Click Save order to keep it."; }
+        if (focusRow && focusClass) { var b = focusRow.querySelector(focusClass); if (b) { b.focus(); } }
+      }
+      list.addEventListener("click", function (event) {
+        var button = event.target.closest("button");
+        if (!button) { return; }
+        var row = button.closest(".ai-order-row");
+        if (button.classList.contains("ai-up") && row.previousElementSibling) {
+          list.insertBefore(row, row.previousElementSibling); renumber(row, ".ai-up");
+        } else if (button.classList.contains("ai-down") && row.nextElementSibling) {
+          list.insertBefore(row.nextElementSibling, row); renumber(row, ".ai-down");
+        }
+      });
+      list.addEventListener("dragstart", function (event) {
+        dragged = event.target.closest(".ai-order-row");
+        if (dragged) { dragged.style.opacity = "0.5"; event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", dragged.dataset.key); }
+      });
+      list.addEventListener("dragend", function () { if (dragged) { dragged.style.opacity = ""; } dragged = null; });
+      list.addEventListener("dragover", function (event) {
+        var over = event.target.closest(".ai-order-row");
+        if (!dragged || !over || over === dragged) { return; }
+        event.preventDefault();
+        var box = over.getBoundingClientRect();
+        var after = event.clientY > box.top + box.height / 2;
+        list.insertBefore(dragged, after ? over.nextElementSibling : over);
+      });
+      list.addEventListener("drop", function (event) { event.preventDefault(); renumber(); });
+    })();
+    </script>
+    {% endif %}
+  {% else %}
+    <p>No AI key yet. Add one below (OpenAI, Anthropic Claude, Google Gemini, DeepSeek or OpenRouter), or accept a key the platform offers.</p>
+  {% endif %}
+</section>
