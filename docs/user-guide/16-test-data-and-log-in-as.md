@@ -56,7 +56,7 @@ The same logins exist in each test business; you choose the business by its web 
 
 ## 16.3 Install and remove test data
 
-1. On your laptop, add the line `DEMO_PASSWORD=your-test-password` to the `.env` file (your own password, at least 8 characters), then restart the app.
+1. On your laptop, add the line `DEMO_PASSWORD=your-test-password` to the `.env` file (your own password: at least 12 characters, not a common password and not only numbers, the same rules as real accounts), then restart the app. If it does not meet the rules, the import stops before making anything and says why.
 2. Log in to the platform site as the Super Admin and click **Test data** at the top.
 3. Click **Install test data**. It takes about 2 minutes; the page updates by itself until it says **Finished**.
 4. Pick a business under **Test logins** to see its logins.

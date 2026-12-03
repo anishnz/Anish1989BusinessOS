@@ -221,8 +221,29 @@ class TestInstall:
         with pytest.raises(ValidationError, match="Set DEMO_PASSWORD"):
             services.install(only=["test_butchery"])
         settings.DEMO_PASSWORD = "short"
-        with pytest.raises(ValidationError, match="at least 8"):
+        with pytest.raises(ValidationError, match="at least 12 characters"):
             services.install(only=["test_butchery"])
+
+    @pytest.mark.parametrize("bad", ["Abcdefghij1", "password1234", "123456789012345"])
+    def test_password_must_pass_the_real_rules(self, db, settings, bad):
+        """8-11 characters, a common password or only numbers used to pass here and then stop the import half-way at the
+        FarmConnect test students (they use the real sign-up rules). Now nothing is made and the message says why."""
+        from apps.tenants.models import Tenant
+
+        settings.DEMO_PASSWORD = bad
+        with pytest.raises(ValidationError, match="does not meet the password rules"):
+            services.install()
+        assert not Tenant.objects.filter(is_test=True).exists()
+
+    def test_a_good_password_makes_the_farmconnect_students(self, db, settings):
+        from django_tenants.utils import schema_context
+
+        settings.DEMO_PASSWORD = "Kiwi-orchard-test-2026"
+        services.install(only=["test_farmconnect"])
+        with schema_context("test_farmconnect"):
+            from apps.farmconnect.models import StudentProfile
+
+            assert StudentProfile.objects.count() >= 9
 
     def test_one_at_a_time(self, db, demo_password):
         from django.core.cache import cache

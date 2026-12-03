@@ -45,9 +45,21 @@ MFA_BY = "Install test data"
 
 
 def password() -> str:
+    """
+    The shared test password. It must pass the same password rules as real sign-ups (settings.AUTH_PASSWORD_VALIDATORS:
+    at least 12 characters, not a common password, not only numbers), because the FarmConnect test students are made
+    through the real student sign-up. Checked before anything is made, so an import never stops half-way.
+    """
+    from django.contrib.auth.password_validation import validate_password
+
     value = getattr(settings, "DEMO_PASSWORD", "") or ""
-    if len(value) < 8:
-        raise ValidationError("Set DEMO_PASSWORD (at least 8 characters) in the server's .env file first, then restart.")
+    if not value:
+        raise ValidationError("Set DEMO_PASSWORD in the server's .env file first (at least 12 characters, not a common password), then restart.")
+    try:
+        validate_password(value)
+    except ValidationError as exc:
+        raise ValidationError("DEMO_PASSWORD in the server's .env file does not meet the password rules: "
+                              + " ".join(exc.messages) + " Change it, restart, and try again.") from None
     return value
 
 

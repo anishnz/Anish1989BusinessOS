@@ -363,6 +363,9 @@ Requirements: [FarmConnect handover](docs/reference/08-farmconnect-handover.md).
 - [x] Platform-shared AI keys: the Super Admin offers a platform key to chosen businesses with a monthly NZ$ limit and sees each business's use; the business accepts, declines or stops using it; the platform pays and the business never sees the key
 - Decisions D-214 to D-218; user guide chapter 32 (3 pictures); test data: a made-up platform DeepSeek key offered to two test businesses (one accepted)
 
+### Fixes (3 Dec 2026)
+- [x] Test data: DEMO_PASSWORD is now checked against the real password rules (at least 12 characters, not common, not only numbers) before anything is made. Before, an 8 to 11 character password passed the first check and the import then stopped half-way at the FarmConnect test students, which use the real sign-up
+
 ## Step 4: Learning and jobs flow
 
 Not started.
