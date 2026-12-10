@@ -381,7 +381,7 @@ export interface QuoteRow {
   label: string;
   number: number;
   version: number;
-  status: "draft" | "sent" | "replaced" | "cancelled";
+  status: "draft" | "sent" | "replaced" | "cancelled" | "accepted";
   status_label: string;
   expired: boolean;
   total: string;
@@ -390,6 +390,10 @@ export interface QuoteRow {
   sent_by_email: string;
   created_at: string;
   updated_at: string;
+  /** The customer's private link on the business's address; null for drafts, replaced and cancelled versions (task 3.3). */
+  public_url: string | null;
+  accepted_at: string | null;
+  accepted_name: string;
 }
 
 export interface QuoteLine {

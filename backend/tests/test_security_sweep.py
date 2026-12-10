@@ -50,6 +50,9 @@ PUBLIC_ROUTES = {
     "", "robots.txt", "sitemap.xml",
     # The public enquiry form (task 3.1): it only adds a new enquiry and shows nothing stored (test_enquiries.py)
     "enquiry/", "enquiry/thanks/",
+    # The customer's quote page (task 3.3): a private link (32 random bytes, 404 for any other link); read-only except the
+    # accept form, which needs a CSRF token and a full name (test_quote_link.py)
+    "quote/<str:token>/",
     # FarmConnect sign-up (task F.1): the college list, sign-up, the email link and the public username and badge only
     # (test_farmconnect_accounts.py)
     "api/farmconnect/colleges/", "api/farmconnect/sign-up/", "api/farmconnect/verify-email/", "api/farmconnect/profiles/<str:username>/",

@@ -11,6 +11,7 @@ GET    /api/events/enquiries/<id>/quotes/       the enquiry's quotes, every vers
 POST   /api/events/enquiries/<id>/quotes/       start a new quote (version 1, a draft)        events.create
 GET    /api/events/quotes/<id>/                 one version with its lines and warnings       events.view
 PUT    /api/events/quotes/<id>/                 save the draft (whole quote, with revision)   events.edit
+(every quote row also carries public_url, the customer's link or null, and accepted_at / accepted_name, task 3.3)
 DELETE /api/events/quotes/<id>/                 delete a draft                                events.delete
 POST   /api/events/quotes/<id>/send/            mark as sent (locks it)                       events.edit
 POST   /api/events/quotes/<id>/new-version/     a draft copy of the sent version              events.edit
@@ -51,16 +52,21 @@ class LineSerializer(serializers.ModelSerializer):
 class QuoteRowSerializer(serializers.ModelSerializer):
     status_label = serializers.CharField(source="get_status_display", read_only=True)
     expired = serializers.SerializerMethodField()
+    public_url = serializers.SerializerMethodField()
 
     class Meta:
         model = Quote
         fields = ["id", "label", "number", "version", "status", "status_label", "expired", "total", "valid_until",
-                  "sent_at", "sent_by_email", "created_at", "updated_at"]
+                  "sent_at", "sent_by_email", "created_at", "updated_at", "public_url", "accepted_at", "accepted_name"]
 
     def get_expired(self, obj):
         from django.utils import timezone
 
         return obj.status == Quote.Status.SENT and obj.valid_until < timezone.localdate()
+
+    def get_public_url(self, obj):
+        """The customer's link (sent and accepted versions); null otherwise (task 3.3)."""
+        return quotes.public_url(obj)
 
 
 class QuoteSerializer(QuoteRowSerializer):

@@ -678,6 +678,17 @@ Industries: `butchery`, `restaurant`, `fast_food`, `catering`, `events`, `retail
 - Test data: `_quotes()` makes three "(test)" packages, a sent quote with a draft v2, and a sent quote with a discount.
 - Tests: `tests/test_quotes.py`, `frontend/src/test/quotes.test.ts`.
 
+## The customer's quote page (task 3.3)
+
+- `Quote` has `public_token` (unique, NULL until the version is sent), `accepted_at`, `accepted_name`, `accepted_ip` and the new status `accepted`. Migration `events.0003_quote_link` also gives a link to sent versions that have none (a data step, so older test data works).
+- `quotes.py`: `mark_sent()` makes the token (`secrets.token_urlsafe(32)`); `public_state()` (open, expired, accepted, replaced, cancelled or unavailable; valid until the end of the valid-until day, business time); `public_url()` (the link on the business's main address, for sent and accepted versions); `accept()` (name check, status to Accepted, enquiry to Won through `services.set_status()`, one staff email job, audit `events.quote_accepted` with no name or address); `send_accepted_email()` (Celery job `events.quote_accepted_email`). `cancel()`, `new_version()` and `mark_sent()` refuse an accepted quote. `services.forget_customer()` clears the accepted name and address.
+- Public page `views.quote_page()` on `/quote/<token>/` (route in `events/urls.py`, page_urlpatterns, so it runs on the business's address). GET shows the page; POST accepts. The token must match `[A-Za-z0-9_-]{20,64}` and the events module must be on, otherwise 404. Template `events/quote_page.html`; print styles and the `quote-*` classes are in `website/site.css`.
+- Headers: `Content-Security-Policy` allows no outside script, and the one inline script (the print button) only by its SHA-256 hash (computed from `PRINT_SCRIPT` in `views.py`); `X-Robots-Tag: noindex, nofollow`; `Cache-Control: no-store, private`; `Referrer-Policy: same-origin`. The form needs `same-origin`: HTTPS CSRF checks require a Referer.
+- The form is CSRF protected (the page sets the CSRF cookie). Accept tries are counted per link in the cache (10 per hour, key hashed with the schema name). The full link is never logged; the audit and log lines use the quote label only.
+- API: the quote rows (and so the enquiry's Quotes list) carry `public_url`, `accepted_at` and `accepted_name`. No new endpoints.
+- Staff app: **Copy customer link** in the enquiry's Quotes card (`pages/EnquiryDetail.tsx`); `types.ts` `QuoteRow` has the new fields.
+- Tests: `tests/test_quote_link.py`.
+
 ## FarmConnect: student accounts and verification (task F.1)
 
 - New tenant app `apps.farmconnect` (module `farmconnect`: view, edit, approve, configure, export). Models: `FarmConnectSettings` (pk=1: sign-up switch, welcome text, next student code), `College`, `StudentProfile` (UUID; one per user; statuses pending_email, pending_documents, under_review, approved, rejected, suspended, expired, closed; `public_username`, `student_code`), `StudentDocument` (UUID; the encryption keys; status, expiry, reviewer, reason). Migration `farmconnect.0001_initial`; `tenants.0004` adds the industry `student_community`.

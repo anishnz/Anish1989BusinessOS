@@ -9,16 +9,19 @@ customer sees (D-179). Quotes are valid for 14 days by default (D-180).
 """
 from __future__ import annotations
 
+import logging
+import secrets
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 
 from apps.audit.services import audit
 from apps.catalog.models import gst_in
 
+from . import services
 from .models import Enquiry, EnquiryActivity, Package, Quote, QuoteLine, QuoteSettings
 
 CENT = Decimal("0.01")
@@ -28,6 +31,7 @@ MAX_PRICE = Decimal("100000")
 MAX_TOTAL = Decimal("1000000")
 MAX_VALID_DAYS = 365
 Q = Quote.Status
+log = logging.getLogger(__name__)
 
 
 def money(value) -> Decimal:
@@ -308,12 +312,15 @@ def mark_sent(quote: Quote, *, actor=None) -> Quote:
         raise ValidationError({"valid_until": "The valid-until date has passed. Change it first."})
     if quote.enquiry.status == Enquiry.Status.LOST:
         raise ValidationError("This enquiry is lost. Move it back first.")
+    if Quote.objects.filter(number=quote.number, status=Q.ACCEPTED).exists():
+        raise ValidationError("The customer accepted this quote. Delete this draft and start a new quote instead.")
     older = list(Quote.objects.select_for_update().filter(number=quote.number, status=Q.SENT).exclude(pk=quote.pk))
     Quote.objects.filter(pk__in=[q.pk for q in older]).update(status=Q.REPLACED)
     quote.status = Q.SENT
     quote.sent_at = timezone.now()
     quote.sent_by_email = getattr(actor, "email", "") if getattr(actor, "is_authenticated", False) else ""
-    quote.save(update_fields=["status", "sent_at", "sent_by_email", "updated_at"])
+    quote.public_token = secrets.token_urlsafe(32)  # the customer's private link (task 3.3); the log has the label only
+    quote.save(update_fields=["status", "sent_at", "sent_by_email", "public_token", "updated_at"])
     _log(quote.enquiry, f"Quote {quote.label} sent (NZ${quote.total:,.2f})", actor)
     audit("events.quote_sent", target=quote, actor=actor, metadata={"total": str(quote.total), "replaced": [q.pk for q in older]})
     if quote.enquiry.status in (Enquiry.Status.NEW, Enquiry.Status.CONTACTED):
@@ -327,6 +334,8 @@ def mark_sent(quote: Quote, *, actor=None) -> Quote:
 def new_version(quote: Quote, *, actor=None) -> Quote:
     """A draft copy of a sent quote with the next version number. If a draft already exists, that draft."""
     quote = Quote.objects.select_for_update().get(pk=quote.pk)
+    if quote.status == Q.ACCEPTED:
+        raise ValidationError("The customer accepted this quote, so it cannot be changed. Start a new quote instead.")
     draft = Quote.objects.filter(number=quote.number, status=Q.DRAFT).first()
     if draft is not None:
         return draft
@@ -354,6 +363,8 @@ def cancel(quote: Quote, reason: str, *, actor=None) -> Quote:
     reason = _text(reason, "reason", "Reason", 200, required=True)
     with transaction.atomic():
         quote = Quote.objects.select_for_update().get(pk=quote.pk)
+        if quote.status == Q.ACCEPTED:
+            raise ValidationError("The customer accepted this quote, so it cannot be cancelled.")
         if quote.status != Q.SENT:
             raise ValidationError("Only a sent quote can be cancelled. Delete a draft instead.")
         quote.status = Q.CANCELLED
@@ -372,3 +383,108 @@ def delete_draft(quote: Quote, *, actor=None) -> None:
     audit("events.quote_delete", target=quote, actor=actor)
     quote.delete()
 
+
+# ---------------------------------------------------------------------------
+# The customer's link (task 3.3, D-221 and D-222)
+# ---------------------------------------------------------------------------
+class AlreadyAccepted(ValidationError):
+    """Raised by accept() when the customer has already accepted; the page says when."""
+
+
+def public_state(quote: Quote, today: date | None = None) -> str:
+    """What the customer's link shows: open, expired, accepted, replaced, cancelled or unavailable."""
+    today = today or timezone.localdate()
+    if quote.status == Q.ACCEPTED:
+        return "accepted"
+    if quote.status == Q.REPLACED:
+        return "replaced"
+    if quote.status == Q.CANCELLED:
+        return "cancelled"
+    if quote.status != Q.SENT or quote.enquiry.status == Enquiry.Status.LOST:
+        return "unavailable"  # drafts never reach a customer; a lost enquiry closes its quotes
+    if quote.valid_until < today:  # valid until the end of the valid-until day, business time
+        return "expired"
+    return "open"
+
+
+def public_url(quote: Quote) -> str | None:
+    """The full customer link on the business's own address, for sent and accepted versions."""
+    from apps.health.services import current_tenant
+    from apps.tenants.domains import main_address, site_url
+
+    if not quote.public_token or quote.status not in (Q.SENT, Q.ACCEPTED):
+        return None
+    tenant = current_tenant()
+    host = main_address(tenant) if tenant else ""
+    return site_url(host, None, f"/quote/{quote.public_token}/") if host else None
+
+
+def clean_customer_name(value) -> str:
+    name = " ".join(str(value or "").split())
+    if len(name) < 2:
+        raise ValidationError({"customer_name": "Please give your full name (at least 2 letters)."})
+    if len(name) > 120:
+        raise ValidationError({"customer_name": "Your name: at most 120 characters."})
+    return name
+
+
+@transaction.atomic
+def accept(quote: Quote, name, *, ip: str | None = None) -> Quote:
+    """The customer accepts a sent, open version. Takes no money (task 3.5)."""
+    name = clean_customer_name(name)
+    quote = Quote.objects.select_for_update().select_related("enquiry").get(pk=quote.pk)
+    state = public_state(quote)
+    if state == "accepted":
+        raise AlreadyAccepted(f"This quote was already accepted on {timezone.localtime(quote.accepted_at):%d %B %Y}.")
+    if state != "open":
+        raise ValidationError("This quote can no longer be accepted. Ask us for a new one.")
+    quote.status = Q.ACCEPTED
+    quote.accepted_at = timezone.now()
+    quote.accepted_name = name
+    quote.accepted_ip = ip
+    quote.save(update_fields=["status", "accepted_at", "accepted_name", "accepted_ip", "updated_at"])
+    enquiry = quote.enquiry
+    EnquiryActivity.objects.create(enquiry=enquiry, kind=EnquiryActivity.Kind.QUOTE,
+                                   text=f"Quote {quote.label} accepted by the customer online", by_email="")
+    if enquiry.status != Enquiry.Status.WON:
+        services.set_status(enquiry, Enquiry.Status.WON, actor=None)
+    audit("events.quote_accepted", target=quote, metadata={"enquiry": enquiry.pk})
+    schedule_accepted_email(quote)
+    return quote
+
+
+def schedule_accepted_email(quote: Quote) -> None:
+    if not services.current_settings().email_staff:
+        return
+    schema, pk = connection.schema_name, quote.pk
+
+    def start():
+        from .tasks import quote_accepted_email_task
+
+        quote_accepted_email_task.delay(schema, pk)
+
+    transaction.on_commit(start)
+
+
+def send_accepted_email(quote: Quote) -> bool:
+    """One short email to the staff who handle enquiries. No name, no amounts, no message."""
+    from django.core.mail import send_mail
+
+    from apps.health.services import current_tenant
+    from apps.setup.services import business_name
+    from apps.tenants.domains import main_address, site_url
+
+    recipients = services.staff_recipients()
+    if not recipients:
+        return False
+    tenant = current_tenant()
+    link = site_url(main_address(tenant), None, f"/app/enquiries/{quote.enquiry_id}") if tenant else ""
+    when = f"{timezone.localtime(quote.accepted_at):%A %d %B %Y}" if quote.accepted_at else ""
+    body = f"Quote {quote.label} was accepted online on {when}.\n\nOpen the enquiry: {link}\n"
+    try:
+        send_mail(f"Quote {quote.label} accepted ({business_name()})", body, None, recipients)
+    except Exception:  # noqa: BLE001 - the email must not undo the acceptance
+        log.exception("Accepted-quote email could not be sent")
+        return False
+    audit("events.quote_accepted_email", target=quote, metadata={"recipients": len(recipients)})
+    return True

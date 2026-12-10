@@ -187,6 +187,7 @@ class Quote(models.Model):
         SENT = "sent", "Sent"
         REPLACED = "replaced", "Replaced by a newer version"
         CANCELLED = "cancelled", "Cancelled"
+        ACCEPTED = "accepted", "Accepted by the customer"
 
     class Discount(models.TextChoices):
         NONE = "", "No discount"
@@ -218,6 +219,14 @@ class Quote(models.Model):
     sent_by_email = models.CharField(max_length=254, blank=True)
     sent_at = models.DateTimeField(null=True, blank=True)
     cancel_reason = models.CharField(max_length=200, blank=True)
+
+    # The customer's private link (task 3.3): made when the version is sent, empty (NULL) before that
+    public_token = models.CharField(max_length=64, unique=True, null=True, blank=True, default=None)
+    # Accepted on the customer's page (task 3.3). The name and address are personal data.
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    accepted_name = models.CharField(max_length=120, blank=True)
+    accepted_ip = models.GenericIPAddressField(null=True, blank=True)
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

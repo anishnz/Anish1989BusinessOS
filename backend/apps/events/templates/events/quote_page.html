@@ -1,0 +1,116 @@
+{% load static %}<!doctype html>
+<html lang="en-NZ">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Quote {{ quote.label }} – {{ business }}</title>
+<link rel="stylesheet" href="{% static 'website/site.css' %}">
+</head>
+<body>
+<header class="top no-print">
+  <div class="wrap top-inner">
+    <span class="name">{{ business }}</span>
+  </div>
+</header>
+<main class="wrap block narrow quote-page">
+  {% if shown %}
+    <div class="quote-head">
+      <div>
+        <p class="muted small quote-biz">{{ business }}</p>
+        <h1>Quote {{ quote.label }}</h1>
+      </div>
+      <p class="quote-meta">
+        Date: {{ quote.sent_at|date:"j F Y" }}<br>
+        Valid until: {{ quote.valid_until|date:"j F Y" }}
+      </p>
+    </div>
+
+    {% if state == "accepted" %}
+      <p class="ok" role="status">{% if notice %}{{ notice }}{% else %}Accepted by {{ quote.accepted_name }} on {{ quote.accepted_at|date:"j F Y" }}. Thank you. We will be in touch about the next steps.{% endif %}</p>
+    {% endif %}
+    {% if notice and state != "accepted" %}<p class="alert" role="alert">{{ notice }}</p>{% endif %}
+
+    {% if quote.notes %}
+      <section class="quote-section">
+        <h2>Message</h2>
+        <p>{{ quote.notes|linebreaksbr }}</p>
+      </section>
+    {% endif %}
+
+    <section class="quote-section">
+      <h2>What is included</h2>
+      <div class="table-wrap">
+        <table class="quote-table">
+          <thead>
+            <tr><th>Item</th><th class="num">Quantity</th><th>Unit</th><th class="num">Unit price</th><th class="num">Line total</th></tr>
+          </thead>
+          <tbody>
+            {% for line in lines %}
+              <tr>
+                <td>{{ line.name }}{% if line.description %}<small>{{ line.description }}</small>{% endif %}</td>
+                <td class="num">{{ line.quantity|floatformat:"-2" }}</td>
+                <td>{{ line.unit }}</td>
+                <td class="num">NZ${{ line.unit_price }}</td>
+                <td class="num">NZ${{ line.line_total }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <table class="quote-totals">
+        <tbody>
+          <tr><td>Subtotal</td><td class="num">NZ${{ subtotal }}</td></tr>
+          {% if discount %}
+            <tr><td>{{ discount.label }}{% if discount.reason %}: {{ discount.reason }}{% endif %}</td><td class="num">−NZ${{ discount.amount }}</td></tr>
+          {% endif %}
+          <tr class="grand"><td>Total</td><td class="num">NZ${{ total }}</td></tr>
+          <tr><td class="muted">GST included in the total</td><td class="num muted">NZ${{ gst }}</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    {% if quote.terms %}
+      <section class="quote-section">
+        <h2>Terms</h2>
+        <p class="small">{{ quote.terms|linebreaksbr }}</p>
+      </section>
+    {% endif %}
+
+    <p class="no-print actions">
+      <button type="button" id="print-quote" class="button ghost">Print or save as PDF</button>
+    </p>
+
+    {% if state == "open" %}
+      <section class="quote-section no-print accept">
+        <h2>Accept this quote</h2>
+        <p class="muted">Accepting tells us you want to go ahead. It does not take any payment. We will be in touch about the next steps.</p>
+        {% if errors.form %}<p class="alert" role="alert">{{ errors.form }}</p>{% endif %}
+        <form method="post" action="{{ action_url }}">
+          {% csrf_token %}
+          <label for="customer_name">Your full name *</label>
+          <input id="customer_name" name="customer_name" value="{{ name }}" maxlength="120" minlength="2" autocomplete="name" required{% if errors.customer_name %} aria-invalid="true" aria-describedby="e-customer_name"{% endif %}>
+          {% if errors.customer_name %}<p class="field-error" id="e-customer_name">{{ errors.customer_name }}</p>{% endif %}
+          <p><button type="submit" class="button big accept-button">Accept this quote</button></p>
+        </form>
+      </section>
+    {% endif %}
+  {% elif state == "expired" %}
+    <h1>This quote has expired</h1>
+    <p class="lead">Quote {{ quote.label }} was valid until {{ quote.valid_until|date:"j F Y" }}. Ask us for a new one.</p>
+  {% elif state == "replaced" %}
+    <h1>This quote has been replaced</h1>
+    <p class="lead">Quote {{ quote.label }} is no longer the current quote. Ask us for the latest one.</p>
+  {% elif state == "cancelled" %}
+    <h1>This quote has been cancelled</h1>
+    <p class="lead">Quote {{ quote.label }} is no longer valid. Ask us for a new one if you still need one.</p>
+  {% else %}
+    <h1>This quote is no longer available</h1>
+    <p class="lead">Ask us for a new one.</p>
+  {% endif %}
+  <p class="small muted no-print"><a href="/">Back to {{ business }}</a></p>
+</main>
+<footer class="wrap foot muted small no-print">{{ business }}</footer>
+<script>{{ print_script|safe }}</script>
+</body>
+</html>

@@ -313,7 +313,7 @@ def open_for_chat(conversation) -> Enquiry | None:
     """The New enquiry the AI is filling in for this chat (made in the last 14 days), if any."""
     since = timezone.now() - timedelta(days=AI_ENQUIRY_DAYS)
     return (Enquiry.objects.filter(conversation=conversation, status=S.NEW, created_at__gte=since)
-            .order_by("-created_at").first())
+            .order_by("-created_at", "-id").first())
 
 
 def missing(enquiry: Enquiry) -> list[str]:
@@ -384,7 +384,7 @@ def forget_customer(sender, customer, **kwargs) -> None:
     EnquiryActivity.objects.filter(enquiry__in=rows, kind=EnquiryActivity.Kind.STATUS, text__startswith="Lost:").update(text="Lost")
     from .models import Quote
 
-    Quote.objects.filter(enquiry__in=rows).update(notes="", cancel_reason="")
+    Quote.objects.filter(enquiry__in=rows).update(notes="", cancel_reason="", accepted_name="", accepted_ip=None)
     EnquiryActivity.objects.filter(enquiry__in=rows, kind=EnquiryActivity.Kind.QUOTE, text__contains=" cancelled: ").update(text="Quote cancelled")
     rows.update(contact_name="", contact_phone="", contact_email="", venue="", menu="", dietary_needs="", message="",
                 lost_reason="", conversation=None)

@@ -12,7 +12,7 @@ Open a new chat in the ERP CRM project and type:
 
 ## Current stage
 
-**Step 1 (shared core) is complete** (tasks 1.1 to 1.17, 22 October 2026). Still open for the Step 1 "done" check: a real WhatsApp test message through Meta (guide 7.8). Now: **Step 2, ordering flow**. Tasks 2.1 (pickup and delivery), 2.2 (stock), 2.3 (WhatsApp messages about orders) 2.4 (AI order taking on WhatsApp), 2.5 (quick reorder and hand-over), 2.6 (live order board), 2.7 (daily owner summary and star feedback), 2.8 (own domains with DNS check and HTTPS) and 2.9 (website and editor), and the extra task 1.18 (test data, Log in as, safer deleting) are done. Still open for the Step 2 "done" check: real pilot orders through WhatsApp for one week. Now: **Step 3, enquiry, quote and booking flow** (tasks 3.1 to 3.6 agreed 23 October 2026). Tasks 3.1 and 3.2 are done. FarmConnect F.1 to F.5 are done and the module is closed for now (owner's choice, 3 Dec 2026); F.6 to F.8 are kept for later. Step 3 tasks 3.3 to 3.6 wait (D-182). See [docs/10-delivery-plan.md](docs/10-delivery-plan.md) and [docs/13-developer-setup.md](docs/13-developer-setup.md).
+**Step 1 (shared core) is complete** (tasks 1.1 to 1.17, 22 October 2026). Still open for the Step 1 "done" check: a real WhatsApp test message through Meta (guide 7.8). Now: **Step 2, ordering flow**. Tasks 2.1 (pickup and delivery), 2.2 (stock), 2.3 (WhatsApp messages about orders) 2.4 (AI order taking on WhatsApp), 2.5 (quick reorder and hand-over), 2.6 (live order board), 2.7 (daily owner summary and star feedback), 2.8 (own domains with DNS check and HTTPS) and 2.9 (website and editor), and the extra task 1.18 (test data, Log in as, safer deleting) are done. Still open for the Step 2 "done" check: real pilot orders through WhatsApp for one week. Now: **Step 3, enquiry, quote and booking flow** (tasks 3.1 to 3.6 agreed 23 October 2026). Tasks 3.1, 3.2 and 3.3 are done. FarmConnect F.1 to F.5 are done and the module is closed for now (owner's choice, 3 Dec 2026); F.6 to F.8 are kept for later. Step 3 tasks 3.4 to 3.6 wait (D-182). See [docs/10-delivery-plan.md](docs/10-delivery-plan.md) and [docs/13-developer-setup.md](docs/13-developer-setup.md).
 
 ## Documentation
 
@@ -301,7 +301,12 @@ Tasks agreed 23 October 2026 (decisions D-168 to D-171: one shared Events module
   - Test data: three "(test)" packages, a sent quote with a draft version 2, and a sent quote with a discount
   - User guide: new chapter 24 (2 pictures); chapters 9 and 23 updated
   - 1171 tests pass in the full suite, plus 3 new quote tests added after the break checks (59 quote tests in all) and 24 staff app tests (5 new); 63 of 64 deliberate breaks are caught by tests (4 tests were made stronger; 1 check that could never matter was removed); all 10 breaks of the staff app quote helpers are caught
-- [ ] 3.3 The customer's quote page and PDF: a private link sent on WhatsApp or by email, Accept button, expiry date
+- [x] 3.3 The customer's quote page: a private link on the business's own address, print or save as PDF, Accept button, expiry date (done 10 Dec 2026)
+  - Decisions D-221 and D-222: link only (no WhatsApp or email sending yet, no PDF file on the server); accepting takes no money
+  - Sent versions get a private token; the page shows the sent version only, read-only, with a print button; expired, replaced, cancelled and closed-enquiry links say so; accept once with a full name, the enquiry moves to Won, one email to staff
+  - Staff app: Copy customer link on the enquiry's Quotes card, and the accepted name and date
+  - User guide: new chapter 33 (no pictures)
+  - 1765 tests pass in the full suite (42 new in `tests/test_quote_link.py`, plus the security sweep lists the new link); 77 staff app tests pass; 20 of 20 deliberate breaks are caught by tests
 - [ ] 3.4 AI quote drafts from the enquiry (a person checks and approves before anything is sent)
 - [ ] 3.5 Invoices and deposits: a deposit invoice when the quote is accepted, a final invoice, bank details and a reference code, payments recorded by staff, what is still owed, payment reminders
 - [ ] 3.6 Event calendar, supplier and task checklist, reminders before the event, and feedback after it

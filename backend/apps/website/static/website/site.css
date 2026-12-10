@@ -58,3 +58,35 @@ h3 { font-size: 1.05rem; margin: 22px 0 8px; color: var(--ink-2); text-transform
 .alert { background: #fee2e2; color: #7f1d1d; border-radius: 8px; padding: 10px 14px; font-weight: 600; }
 .hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 @media (prefers-color-scheme: dark) { .field-error { color: #fca5a5; } .enquiry [aria-invalid="true"] { border-color: #fca5a5; } .alert { background: #450a0a; color: #fecaca; } }
+/* The customer's quote page (task 3.3). Prints as a plain black-and-white page. */
+.quote-page .quote-head { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 12px; border-bottom: 2px solid var(--line); padding-bottom: 14px; margin-bottom: 8px; }
+.quote-page .quote-head h1 { margin: 4px 0 0; }
+.quote-page .quote-biz { margin: 0; }
+.quote-page .quote-meta { margin: 0; text-align: right; }
+.quote-page .quote-section { margin-top: 26px; }
+.quote-page .table-wrap { overflow-x: auto; }
+.quote-table { width: 100%; border-collapse: collapse; }
+.quote-table th, .quote-table td { text-align: left; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.quote-table th { font-weight: 650; color: var(--ink-2); font-size: .9rem; }
+.quote-table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.quote-table small { display: block; color: var(--ink-2); white-space: pre-line; margin-top: 2px; }
+.quote-totals { width: min(100%, 380px); margin: 12px 0 0 auto; border-collapse: collapse; }
+.quote-totals td { padding: 5px 0; }
+.quote-totals .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.quote-totals .grand td { font-weight: 750; font-size: 1.1rem; border-top: 2px solid var(--ink); padding-top: 8px; }
+.quote-page .ok { background: #dcfce7; color: #14532d; border-radius: 8px; padding: 10px 14px; font-weight: 600; }
+.quote-page button.button { border: 0; cursor: pointer; font: inherit; }
+.quote-page .accept input { width: 100%; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; }
+.quote-page .accept label { display: block; font-weight: 600; margin: 12px 0 4px; }
+.quote-page .accept input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.quote-page .accept [aria-invalid="true"] { border-color: #b91c1c; }
+@media (prefers-color-scheme: dark) { .quote-page .ok { background: #052e16; color: #bbf7d0; } }
+@media print {
+  :root { --bg: #ffffff; --surface: #ffffff; --ink: #000000; --ink-2: #333333; --line: #999999; --accent: #000000; }
+  body { background: #ffffff; color: #000000; }
+  .no-print { display: none !important; }
+  .quote-page { max-width: none; padding: 0; }
+  .quote-table tr, .quote-totals tr { break-inside: avoid; }
+  .quote-page .quote-section { margin-top: 18px; break-inside: avoid; }
+  .quote-page .ok { background: none; color: #000000; border: 1px solid #000000; }
+}

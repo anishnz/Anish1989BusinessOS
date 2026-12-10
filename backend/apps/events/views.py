@@ -8,7 +8,14 @@ spam.py protect it. Nothing about other enquiries or customers is shown.
 """
 from __future__ import annotations
 
+import base64
+import hashlib
+import re
+from decimal import Decimal
+
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
+from django.db import connection
 from django.http import Http404, HttpResponse, HttpResponseRedirect
 from django.template.loader import render_to_string
 from django.utils import timezone
@@ -18,8 +25,8 @@ from django.views.decorators.http import require_http_methods, require_safe
 
 from apps.accounts.security import client_ip
 
-from . import services, spam
-from .models import Enquiry
+from . import quotes, services, spam
+from .models import Enquiry, Quote
 
 FIELDS = ("contact_name", "contact_phone", "contact_email", "event_type", "event_date", "start_time", "guests", "venue",
           "menu", "dietary_needs", "budget", "message")
@@ -108,3 +115,96 @@ def enquiry_thanks(request):
     response = _page("events/enquiry_thanks.html", {})
     response["Cache-Control"] = "public, max-age=300"
     return response
+
+
+# ---------------------------------------------------------------------------
+# The customer's quote page (task 3.3): /quote/<token>/ on a business's address
+# ---------------------------------------------------------------------------
+# A private link. It shows the sent version only, read-only, plus one form to accept it.
+# It has a CSRF token (the form changes data), and the one script (the print button)
+# is allowed by its hash only, so nothing else can run.
+PRINT_SCRIPT = 'document.getElementById("print-quote").addEventListener("click",function(){window.print();});'
+PRINT_SCRIPT_HASH = "sha256-" + base64.b64encode(hashlib.sha256(PRINT_SCRIPT.encode()).digest()).decode()
+QUOTE_CSP = (f"default-src 'self'; script-src '{PRINT_SCRIPT_HASH}'; style-src 'self'; img-src 'self' data:; "
+             "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+TOKEN_FORMAT = re.compile(r"^[A-Za-z0-9_-]{20,64}$")
+ACCEPT_LIMIT_PER_HOUR = 10
+
+
+def _money(value) -> str:
+    return f"{Decimal(value):,.2f}"
+
+
+def _accept_over_limit(token: str) -> bool:
+    """Counts every accept try for this link; more than 10 in an hour is refused."""
+    key = f"events:quote-accept:{connection.schema_name}:{hashlib.sha256(token.encode()).hexdigest()}"
+    cache.add(key, 0, 3600)
+    try:
+        count = cache.incr(key)
+    except ValueError:  # the key ran out between add and incr
+        cache.add(key, 1, 3600)
+        count = 1
+    return count > ACCEPT_LIMIT_PER_HOUR
+
+
+def _quote_for(token: str) -> Quote:
+    """The quote with this link in this business. Anything else is a plain 404 (nothing is listed)."""
+    if not services.module_on() or not TOKEN_FORMAT.match(token or ""):
+        raise Http404("No quote here.")
+    quote = Quote.objects.select_related("enquiry").prefetch_related("lines").filter(public_token=token).first()
+    if quote is None:
+        raise Http404("No quote here.")
+    return quote
+
+
+def _quote_response(request, token: str, quote: Quote, *, notice: str = "", errors: dict | None = None,
+                    name: str = "", status: int = 200) -> HttpResponse:
+    from apps.setup.services import business_name
+
+    state = quotes.public_state(quote)
+    shown = state in ("open", "accepted")
+    lines = [{"name": l.name, "description": l.description, "quantity": l.quantity, "unit": l.get_unit_display(),
+              "unit_price": _money(l.unit_price), "line_total": _money(l.line_total)} for l in quote.lines.all()]
+    discount = None
+    if quote.discount_amount:
+        label = "Discount"
+        if quote.discount_kind == Quote.Discount.PERCENT:
+            label += f" ({quote.discount_value:g}%)"
+        discount = {"label": label, "reason": quote.discount_reason, "amount": _money(quote.discount_amount)}
+    html = render_to_string("events/quote_page.html", {
+        "business": business_name(), "state": state, "quote": quote, "shown": shown,
+        "lines": lines, "discount": discount, "subtotal": _money(quote.subtotal), "gst": _money(quote.gst),
+        "total": _money(quote.total), "notice": notice, "errors": errors or {}, "name": name,
+        "action_url": f"/quote/{token}/", "print_script": PRINT_SCRIPT,
+    }, request=request)
+    response = HttpResponse(html, status=status)
+    response["Content-Security-Policy"] = QUOTE_CSP
+    # The link is in the address. Other sites get no referrer; our own form still sends one, which HTTPS CSRF checks need.
+    response["Referrer-Policy"] = "same-origin"
+    response["X-Robots-Tag"] = "noindex, nofollow"
+    response["Cache-Control"] = "no-store, private"
+    return response
+
+
+@require_http_methods(["GET", "HEAD", "POST"])
+def quote_page(request, token):
+    quote = _quote_for(token)
+    if request.method != "POST":
+        return _quote_response(request, token, quote)
+
+    if _accept_over_limit(token):
+        return _quote_response(request, token, quote, errors={"form": "Too many tries. Please wait an hour, or ask us."},
+                               name="", status=429)
+    name = str(request.POST.get("customer_name", ""))
+    try:
+        quotes.accept(quote, name, ip=client_ip(request))
+    except quotes.AlreadyAccepted as exc:
+        quote = _quote_for(token)
+        return _quote_response(request, token, quote, notice=exc.messages[0])
+    except ValidationError as exc:
+        quote = _quote_for(token)
+        errors = getattr(exc, "message_dict", {"form": exc.messages})
+        errors = {k: " ".join(v) for k, v in errors.items()}
+        return _quote_response(request, token, quote, errors=errors, name=name,
+                               status=400 if quotes.public_state(quote) == "open" else 200)
+    return HttpResponseRedirect(f"/quote/{token}/")

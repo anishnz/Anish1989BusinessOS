@@ -23,4 +23,6 @@ api_urlpatterns = [
 page_urlpatterns = [
     path("enquiry/", views.enquiry_form, name="enquiry_form"),
     path("enquiry/thanks/", views.enquiry_thanks, name="enquiry_thanks"),
+    # The customer's quote page and its accept form (task 3.3): a private link, nothing is listed
+    path("quote/<str:token>/", views.quote_page, name="quote_page"),
 ]

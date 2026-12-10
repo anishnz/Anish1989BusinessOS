@@ -5,7 +5,7 @@ import { api, ApiError, money, when } from "../api";
 import { useAuth } from "../auth";
 import { useData } from "../components/useData";
 import { changes, eventWhen, toForm, type DetailField, type DetailForm } from "../enquiries";
-import type { Choice, Enquiry, Quote } from "../types";
+import type { Choice, Enquiry, Quote, QuoteRow } from "../types";
 
 const STATUSES: Choice[] = [
   { value: "new", label: "New" },
@@ -45,8 +45,20 @@ export default function EnquiryDetail() {
   const [lost, setLost] = useState(false);
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
+  const [copiedId, setCopiedId] = useState<number | null>(null);
   const editable = can("events.edit");
   const navigate = useNavigate();
+
+  async function copyLink(q: QuoteRow) {
+    if (!q.public_url) return;
+    setProblem("");
+    try {
+      await navigator.clipboard.writeText(q.public_url);
+      setCopiedId(q.id);
+    } catch {
+      setProblem(`Could not copy. The customer link for ${q.label} is: ${q.public_url}`);
+    }
+  }
 
   async function newQuote() {
     setBusy(true);
@@ -169,14 +181,24 @@ export default function EnquiryDetail() {
         </div>
         {data.quotes.length === 0 ? <p className="muted">No quotes yet.</p> : (
           <table style={{ marginTop: 8 }}>
-            <thead><tr><th>Quote</th><th>Status</th><th>Valid until</th><th className="num">Total</th></tr></thead>
+            <thead><tr><th>Quote</th><th>Status</th><th>Valid until</th><th className="num">Total</th><th>Customer link</th></tr></thead>
             <tbody>
               {data.quotes.map((q) => (
                 <tr key={q.id}>
                   <td><Link to={`/quotes/${q.id}`}>{q.label}</Link></td>
-                  <td>{q.expired ? "Expired" : q.status_label}</td>
+                  <td>
+                    {q.expired ? "Expired" : q.status_label}
+                    {q.accepted_at && <div className="muted small">by {q.accepted_name} on {when(q.accepted_at)}</div>}
+                  </td>
                   <td>{q.valid_until}</td>
                   <td className="num">{money(q.total)}</td>
+                  <td>
+                    {q.public_url && (
+                      <button type="button" onClick={() => copyLink(q)}>
+                        {copiedId === q.id ? "Copied" : "Copy customer link"}
+                      </button>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
