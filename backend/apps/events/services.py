@@ -382,9 +382,11 @@ def forget_customer(sender, customer, **kwargs) -> None:
     rows = Enquiry.objects.filter(customer=customer)
     EnquiryActivity.objects.filter(enquiry__in=rows, kind=EnquiryActivity.Kind.NOTE).update(text="")
     EnquiryActivity.objects.filter(enquiry__in=rows, kind=EnquiryActivity.Kind.STATUS, text__startswith="Lost:").update(text="Lost")
-    from .models import Quote
+    from .models import Quote, QuoteLine
 
     Quote.objects.filter(enquiry__in=rows).update(notes="", cancel_reason="", accepted_name="", accepted_ip=None)
+    # AI quote drafts (task 3.4): the descriptions of extras may repeat what the customer said
+    QuoteLine.objects.filter(quote__enquiry__in=rows, kind=QuoteLine.Kind.EXTRA).update(description="")
     EnquiryActivity.objects.filter(enquiry__in=rows, kind=EnquiryActivity.Kind.QUOTE, text__contains=" cancelled: ").update(text="Quote cancelled")
     rows.update(contact_name="", contact_phone="", contact_email="", venue="", menu="", dietary_needs="", message="",
                 lost_reason="", conversation=None)

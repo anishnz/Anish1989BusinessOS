@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cents, extraLine, fromCents, lineTotal, move, packageLine, plainNumber, totals } from "../quotes";
+import { AI_DRAFT_NOTICE, cents, extraLine, fromCents, lineTotal, move, packageLine, plainNumber, totals } from "../quotes";
 import type { Package } from "../types";
 
 const gold = { id: 3, name: "Gold menu", description: "", items: "Momo\nKheer", price_per_guest: "45.00", min_guests: 30,
@@ -43,5 +43,12 @@ describe("quote helpers", () => {
     expect(move(["a", "b", "c"], 2, -1)).toEqual(["a", "c", "b"]);
     expect(move(["a", "b"], 0, -1)).toEqual(["a", "b"]);
     expect(move(["a", "b"], 1, 1)).toEqual(["a", "b"]);
+  });
+});
+
+describe("AI quote draft notice (task 3.4)", () => {
+  it("says what is sent and that nothing goes to the customer", () => {
+    expect(AI_DRAFT_NOTICE).toContain("This sends the enquiry details, package list and the chat messages (with phone numbers and email addresses removed) to the AI provider in your AI order.");
+    expect(AI_DRAFT_NOTICE).toContain("Street addresses and card or bank numbers are removed too.");
   });
 });

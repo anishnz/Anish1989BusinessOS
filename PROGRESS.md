@@ -307,7 +307,7 @@ Tasks agreed 23 October 2026 (decisions D-168 to D-171: one shared Events module
   - Staff app: Copy customer link on the enquiry's Quotes card, and the accepted name and date
   - User guide: new chapter 33 (no pictures)
   - 1765 tests pass in the full suite (42 new in `tests/test_quote_link.py`, plus the security sweep lists the new link); 77 staff app tests pass; 20 of 20 deliberate breaks are caught by tests
-- [ ] 3.4 AI quote drafts from the enquiry (a person checks and approves before anything is sent)
+- [x] 3.4 AI quote drafts from the enquiry: the business's AI order writes the lines of a draft quote (packages priced from the database, strict reply checks, redacted chat, a warning that must be removed before sending); nothing is sent to the customer (done 10 Dec 2026)
 - [ ] 3.5 Invoices and deposits: a deposit invoice when the quote is accepted, a final invoice, bank details and a reference code, payments recorded by staff, what is still owed, payment reminders
 - [ ] 3.6 Event calendar, supplier and task checklist, reminders before the event, and feedback after it
 

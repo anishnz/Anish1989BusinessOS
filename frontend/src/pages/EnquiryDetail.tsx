@@ -5,6 +5,7 @@ import { api, ApiError, money, when } from "../api";
 import { useAuth } from "../auth";
 import { useData } from "../components/useData";
 import { changes, eventWhen, toForm, type DetailField, type DetailForm } from "../enquiries";
+import { AI_DRAFT_NOTICE } from "../quotes";
 import type { Choice, Enquiry, Quote, QuoteRow } from "../types";
 
 const STATUSES: Choice[] = [
@@ -57,6 +58,20 @@ export default function EnquiryDetail() {
       setCopiedId(q.id);
     } catch {
       setProblem(`Could not copy. The customer link for ${q.label} is: ${q.public_url}`);
+    }
+  }
+
+  // Task 3.4: the AI fills a draft (never sent). Opens the draft so staff check every line.
+  async function draftWithAI() {
+    setBusy(true);
+    setProblem("");
+    const draft = data?.quotes.find((q) => q.status === "draft");
+    try {
+      const made = await api<Quote>(`/api/events/enquiries/${id}/quotes/ai-draft/`, { method: "POST", body: { revision: draft ? draft.revision : null } });
+      navigate(`/quotes/${made.id}`);
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : "Something went wrong.");
+      setBusy(false);
     }
   }
 
@@ -178,7 +193,9 @@ export default function EnquiryDetail() {
         <div className="row">
           <h2 style={{ margin: 0, marginRight: "auto" }}>Quotes</h2>
           {can("events.create") && data.status !== "lost" && <button className="primary" disabled={busy} onClick={newQuote}>+ New quote</button>}
+          {can("events.create") && data.status !== "lost" && <button disabled={busy} onClick={draftWithAI}>Draft quote with AI</button>}
         </div>
+        {can("events.create") && data.status !== "lost" && <p className="muted small">{AI_DRAFT_NOTICE} Nothing is sent to the customer. Check every line, then press Mark as sent.</p>}
         {data.quotes.length === 0 ? <p className="muted">No quotes yet.</p> : (
           <table style={{ marginTop: 8 }}>
             <thead><tr><th>Quote</th><th>Status</th><th>Valid until</th><th className="num">Total</th><th>Customer link</th></tr></thead>

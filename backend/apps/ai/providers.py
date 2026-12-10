@@ -77,18 +77,18 @@ def model_for(provider: str, config: dict) -> str:
     return (config or {}).get("model") or DEFAULT_MODELS[provider]
 
 
-def chat(provider: str, api_key: str, model: str, system: str, turns: list[dict], tools: list[dict]) -> Reply:
+def chat(provider: str, api_key: str, model: str, system: str, turns: list[dict], tools: list[dict], *, timeout: int = TIMEOUT) -> Reply:
     if provider not in SUPPORTED:
         raise AIError(f"{provider} cannot answer customers yet. Use {PROVIDER_LIST}.")
     adapters = {"openai": _openai, "anthropic": _anthropic, "gemini": _gemini, "deepseek": _deepseek, "openrouter": _openrouter}
-    return adapters[provider](api_key, model, system, turns, tools)
+    return adapters[provider](api_key, model, system, turns, tools, timeout=timeout)
 
 
-def _post(url: str, body: dict, headers: dict, label: str) -> dict:
+def _post(url: str, body: dict, headers: dict, label: str, timeout: int = TIMEOUT) -> dict:
     try:
-        response = requests.post(url, json=body, headers={"Content-Type": "application/json", **headers}, timeout=TIMEOUT, allow_redirects=False)
+        response = requests.post(url, json=body, headers={"Content-Type": "application/json", **headers}, timeout=timeout, allow_redirects=False)
     except requests.Timeout:
-        raise AIError(f"{label} did not answer within {TIMEOUT} seconds.") from None
+        raise AIError(f"{label} did not answer within {timeout} seconds.") from None
     except requests.RequestException:
         raise AIError(f"Could not reach {label}. Check the internet connection.") from None
     try:
@@ -113,18 +113,18 @@ def _post(url: str, body: dict, headers: dict, label: str) -> dict:
 # ---------------------------------------------------------------------------
 # OpenAI (Chat Completions)
 # ---------------------------------------------------------------------------
-def _openai(key, model, system, turns, tools) -> Reply:
+def _openai(key, model, system, turns, tools, *, timeout=TIMEOUT) -> Reply:
     return _chat_completions(key, model, system, turns, tools, url="https://api.openai.com/v1/chat/completions",
-                             label="OpenAI", limit_field="max_completion_tokens")
+                             label="OpenAI", limit_field="max_completion_tokens", timeout=timeout)
 
 
-def _deepseek(key, model, system, turns, tools) -> Reply:
+def _deepseek(key, model, system, turns, tools, *, timeout=TIMEOUT) -> Reply:
     """DeepSeek uses the OpenAI Chat Completions format at its own address, with `max_tokens`."""
     return _chat_completions(key, model, system, turns, tools, url=DEEPSEEK_URL, label="DeepSeek", limit_field="max_tokens",
-                             keep=("reasoning_content",))
+                             keep=("reasoning_content",), timeout=timeout)
 
 
-def _openrouter(key, model, system, turns, tools) -> Reply:
+def _openrouter(key, model, system, turns, tools, *, timeout=TIMEOUT) -> Reply:
     """OpenRouter: one key for many companies' models (OpenAI format). It reports the real cost of each call."""
     from django.conf import settings
 
@@ -133,10 +133,10 @@ def _openrouter(key, model, system, turns, tools) -> Reply:
     if domain and domain != "localhost":  # OpenRouter shows the app's address on its rankings; skip it on a laptop
         headers["HTTP-Referer"] = f"https://{domain}"
     return _chat_completions(key, model, system, turns, tools, url=OPENROUTER_URL, label="OpenRouter", limit_field="max_tokens",
-                             keep=("reasoning", "reasoning_details"), headers=headers)
+                             keep=("reasoning", "reasoning_details"), headers=headers, timeout=timeout)
 
 
-def _chat_completions(key, model, system, turns, tools, *, url, label, limit_field, keep=(), headers=None) -> Reply:
+def _chat_completions(key, model, system, turns, tools, *, url, label, limit_field, keep=(), headers=None, timeout=TIMEOUT) -> Reply:
     messages = [{"role": "system", "content": system}]
     for turn in turns:
         if turn["role"] == "user":
@@ -158,7 +158,7 @@ def _chat_completions(key, model, system, turns, tools, *, url, label, limit_fie
                       for t in tools]}
     if not tools:  # plain text (the website editor, task 2.9): OpenAI refuses an empty tool list
         body.pop("tools")
-    data = _post(url, body, {"Authorization": f"Bearer {key}", **(headers or {})}, label)
+    data = _post(url, body, {"Authorization": f"Bearer {key}", **(headers or {})}, label, timeout)
     try:
         message = data["choices"][0]["message"]
     except (KeyError, IndexError, TypeError):
@@ -192,7 +192,7 @@ def _reported_cost(value) -> Decimal | None:
 # ---------------------------------------------------------------------------
 # Anthropic Claude (Messages API)
 # ---------------------------------------------------------------------------
-def _anthropic(key, model, system, turns, tools) -> Reply:
+def _anthropic(key, model, system, turns, tools, *, timeout=TIMEOUT) -> Reply:
     messages: list[dict] = []
 
     def add(role, blocks):
@@ -217,7 +217,7 @@ def _anthropic(key, model, system, turns, tools) -> Reply:
             "tools": [{"name": t["name"], "description": t["description"], "input_schema": t["parameters"]} for t in tools]}
     if not tools:
         body.pop("tools")
-    data = _post("https://api.anthropic.com/v1/messages", body, {"x-api-key": key, "anthropic-version": "2023-06-01"}, "Anthropic Claude")
+    data = _post("https://api.anthropic.com/v1/messages", body, {"x-api-key": key, "anthropic-version": "2023-06-01"}, "Anthropic Claude", timeout)
     content = data.get("content")
     if not isinstance(content, list):
         raise AIError("Anthropic Claude sent an answer that could not be read.")
@@ -244,7 +244,7 @@ def _gemini_schema(schema):
     return schema
 
 
-def _gemini(key, model, system, turns, tools) -> Reply:
+def _gemini(key, model, system, turns, tools, *, timeout=TIMEOUT) -> Reply:
     contents: list[dict] = []
 
     def add(role, parts):
@@ -272,7 +272,7 @@ def _gemini(key, model, system, turns, tools) -> Reply:
     if not tools:  # Gemini refuses an empty list of function declarations
         body.pop("tools")
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{requests.utils.quote(model, safe='')}:generateContent"
-    data = _post(url, body, {"x-goog-api-key": key}, "Google Gemini")
+    data = _post(url, body, {"x-goog-api-key": key}, "Google Gemini", timeout)
     try:
         parts = data["candidates"][0]["content"].get("parts") or []
     except (KeyError, IndexError, TypeError, AttributeError):

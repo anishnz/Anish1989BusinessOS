@@ -689,6 +689,14 @@ Industries: `butchery`, `restaurant`, `fast_food`, `catering`, `events`, `retail
 - Staff app: **Copy customer link** in the enquiry's Quotes card (`pages/EnquiryDetail.tsx`); `types.ts` `QuoteRow` has the new fields.
 - Tests: `tests/test_quote_link.py`.
 
+## AI quote drafts (task 3.4)
+
+- The code is in `backend/apps/events/quote_ai.py`: the redaction (`redact`), the prompt, the strict reply check (`check_reply`) and the draft (`ai_draft`). The endpoint is `POST /api/events/enquiries/<id>/quotes/ai-draft/` (`quotes_api.EnquiryAIDraft`, permission `events.create`).
+- The AI is called through `apps.ai.providers.chat(..., timeout=30)`. The `timeout` argument is optional; the assistant keeps its 45 seconds.
+- Tests: `backend/tests/test_quote_ai_draft.py`. They replace `providers.chat` with a fake (`FakeAI`) and use made-up keys. No test calls a real AI.
+- Run: `cd backend && set -a && . /tmp/ci.env && set +a && python -m pytest -q -p no:cacheprovider tests/test_quote_ai_draft.py`.
+- The staff page is `frontend/src/pages/EnquiryDetail.tsx`; the notice text is `AI_DRAFT_NOTICE` in `frontend/src/quotes.ts` and must match `NOTICE` in `quote_ai.py`.
+
 ## FarmConnect: student accounts and verification (task F.1)
 
 - New tenant app `apps.farmconnect` (module `farmconnect`: view, edit, approve, configure, export). Models: `FarmConnectSettings` (pk=1: sign-up switch, welcome text, next student code), `College`, `StudentProfile` (UUID; one per user; statuses pending_email, pending_documents, under_review, approved, rejected, suspended, expired, closed; `public_username`, `student_code`), `StudentDocument` (UUID; the encryption keys; status, expiry, reviewer, reason). Migration `farmconnect.0001_initial`; `tenants.0004` adds the industry `student_community`.

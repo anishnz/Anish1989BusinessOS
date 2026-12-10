@@ -2,6 +2,9 @@
 import type { Package, QuoteLine } from "./types";
 
 /** Money in cents, so 0.1 + 0.2 never shows as 0.30000000000000004. Rounds half up, like the server. */
+// Shown before the AI draft button (task 3.4); the same text as the server's notice in apps/events/quote_ai.py
+export const AI_DRAFT_NOTICE = "This sends the enquiry details, package list and the chat messages (with phone numbers and email addresses removed) to the AI provider in your AI order. Street addresses and card or bank numbers are removed too.";
+
 export function cents(value: string | number): number {
   const n = Number(value);
   if (!Number.isFinite(n)) return 0;

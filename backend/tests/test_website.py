@@ -282,7 +282,7 @@ class TestProvidersWithoutTools:
     def test_no_tools_part_when_there_are_none(self, provider, monkeypatch):
         sent = {}
 
-        def fake_post(url, body, headers, label):
+        def fake_post(url, body, headers, label, timeout=None):  # timeout: the optional argument of task 3.4
             sent.update(body)
             return {"choices": [{"message": {"content": "Hi"}}], "content": [{"type": "text", "text": "Hi"}],
                     "candidates": [{"content": {"parts": [{"text": "Hi"}]}}], "usage": {}, "usageMetadata": {}}

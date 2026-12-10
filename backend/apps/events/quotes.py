@@ -10,6 +10,7 @@ customer sees (D-179). Quotes are valid for 14 days by default (D-180).
 from __future__ import annotations
 
 import logging
+import re
 import secrets
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -32,6 +33,8 @@ MAX_TOTAL = Decimal("1000000")
 MAX_VALID_DAYS = 365
 Q = Quote.Status
 log = logging.getLogger(__name__)
+# The warning the AI draft puts on top of the message (task 3.4). It must be removed before a quote is sent.
+AI_DRAFT_RE = re.compile(r"Drafted by AI on [^\n]*?Check every line before you mark it as sent\.\n*")
 
 
 def money(value) -> Decimal:
@@ -312,6 +315,8 @@ def mark_sent(quote: Quote, *, actor=None) -> Quote:
         raise ValidationError({"valid_until": "The valid-until date has passed. Change it first."})
     if quote.enquiry.status == Enquiry.Status.LOST:
         raise ValidationError("This enquiry is lost. Move it back first.")
+    if AI_DRAFT_RE.search(quote.notes or ""):
+        raise ValidationError({"notes": "Remove the line that starts “Drafted by AI on” from the message, after you have checked every line."})
     if Quote.objects.filter(number=quote.number, status=Q.ACCEPTED).exists():
         raise ValidationError("The customer accepted this quote. Delete this draft and start a new quote instead.")
     older = list(Quote.objects.select_for_update().filter(number=quote.number, status=Q.SENT).exclude(pk=quote.pk))

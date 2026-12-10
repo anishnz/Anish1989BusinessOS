@@ -9,6 +9,7 @@ PATCH  /api/events/packages/<id>/               change one                      
 DELETE /api/events/packages/<id>/               delete one no quote has used                  events.configure
 GET    /api/events/enquiries/<id>/quotes/       the enquiry's quotes, every version           events.view
 POST   /api/events/enquiries/<id>/quotes/       start a new quote (version 1, a draft)        events.create
+POST   /api/events/enquiries/<id>/quotes/ai-draft/  {"revision": n}: AI fills the draft lines   events.create
 GET    /api/events/quotes/<id>/                 one version with its lines and warnings       events.view
 PUT    /api/events/quotes/<id>/                 save the draft (whole quote, with revision)   events.edit
 (every quote row also carries public_url, the customer's link or null, and accepted_at / accepted_name, task 3.3)
@@ -56,7 +57,7 @@ class QuoteRowSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Quote
-        fields = ["id", "label", "number", "version", "status", "status_label", "expired", "total", "valid_until",
+        fields = ["id", "label", "number", "version", "revision", "status", "status_label", "expired", "total", "valid_until",
                   "sent_at", "sent_by_email", "created_at", "updated_at", "public_url", "accepted_at", "accepted_name"]
 
     def get_expired(self, obj):
@@ -156,6 +157,23 @@ class EnquiryQuotes(_Base):
         except DjangoValidationError as exc:
             return _error(exc)
         return Response(_quote(quote), status=status.HTTP_201_CREATED)
+
+
+class EnquiryAIDraft(_Base):
+    """Task 3.4: the AI drafts the lines (a draft, never sent). The same permission as creating a quote."""
+
+    def post(self, request, pk):
+        from . import quote_ai
+
+        enquiry = get_object_or_404(Enquiry, pk=pk)
+        try:
+            quote, notes = quote_ai.ai_draft(enquiry, actor=request.user, revision=request.data.get("revision"))
+        except DjangoValidationError as exc:
+            response = _error(exc)
+            if "revision" in getattr(exc, "message_dict", {}):
+                response.status_code = status.HTTP_409_CONFLICT
+            return response
+        return Response({**_quote(quote), "notes_for_staff": notes})
 
 
 class QuoteDetail(_Base):

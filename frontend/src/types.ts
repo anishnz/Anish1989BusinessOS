@@ -381,6 +381,7 @@ export interface QuoteRow {
   label: string;
   number: number;
   version: number;
+  revision: number;
   status: "draft" | "sent" | "replaced" | "cancelled" | "accepted";
   status_label: string;
   expired: boolean;

@@ -10,6 +10,7 @@ api_urlpatterns = [
     path("enquiries/<int:pk>/notes/", api.EnquiryNote.as_view(), name="api_enquiry_notes"),
     # Packages and quotes (task 3.2)
     path("enquiries/<int:pk>/quotes/", quotes_api.EnquiryQuotes.as_view(), name="api_enquiry_quotes"),
+    path("enquiries/<int:pk>/quotes/ai-draft/", quotes_api.EnquiryAIDraft.as_view(), name="api_enquiry_quote_ai_draft"),
     path("quote-settings/", quotes_api.Settings.as_view(), name="api_quote_settings"),
     path("packages/", quotes_api.PackageList.as_view(), name="api_packages"),
     path("packages/<int:pk>/", quotes_api.PackageDetail.as_view(), name="api_package"),
